@@ -83,7 +83,7 @@ const Home: NextPage = () => {
             {projects.map(({ name, description, repo, demo }) => (
               <li key={name} className={styles.project}>
                 <h3 className={styles.projectName}>
-                  <a href={repo}>{name} &rarr;</a>
+                  <a href={repo}>{name}</a>
                 </h3>
                 <p className={styles.projectDescription}>{description}</p>
                 {demo && (
