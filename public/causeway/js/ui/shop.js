@@ -1,14 +1,15 @@
 import { sounds } from "../core/sound.js";
-import { capitalize, keysOf, random, takeRandom } from "../core/utils.js";
+import { capitalize, keysOf, random } from "../core/utils.js";
 import { ITEM_SLOTS } from "../data/items.js";
-import { MAX_POWER_RANK, POWERS } from "../data/powers.js";
+import { MAX_POWER_RANK } from "../data/powers.js";
 import { makeItem } from "../game/items.js";
 import { equipItem } from "../game/loot.js";
+import { pickPowersToOffer } from "../game/power-pool.js";
 import { state } from "../game/state.js";
 import { logEvent, summarizeItem } from "../save/log.js";
 import { TUNING } from "../tuning.js";
 import { openDialog } from "./dialog.js";
-import { buttonHtml, itemCardHtml, joinHtml, powerCardContentHtml } from "./html.js";
+import { buttonHtml, itemCardHtml, joinHtml, powerCardContentHtml, powerLimitText, } from "./html.js";
 import { updateLoadoutBar } from "./hud.js";
 import { openItemChoice } from "./item-choice.js";
 const OFFER_COUNT = 3;
@@ -16,12 +17,7 @@ const RARE_GAMBLE_CHANCE = 0.3;
 /** Powers use the keys 1 to 3, and the gambles come right after. */
 const FIRST_GAMBLE_KEY = OFFER_COUNT + 1;
 function createOffers() {
-    const available = keysOf(POWERS).filter((id) => (state.powers[id] ?? 0) < MAX_POWER_RANK);
-    const offers = [];
-    while (offers.length < OFFER_COUNT && available.length > 0) {
-        offers.push({ power: takeRandom(available), isSold: false });
-    }
-    return offers;
+    return pickPowersToOffer(OFFER_COUNT).map((power) => ({ power, isSold: false }));
 }
 function spendGold(price) {
     state.gold -= price;
@@ -115,7 +111,7 @@ export function openShop() {
     };
     openDialog(`<h2>Camp store</h2>
     <p>
-      <b class="gold">${state.gold} gold.</b> ${purchaseRule}
+      <b class="gold">${state.gold} gold.</b> ${purchaseRule} ${powerLimitText()}
       Gold you keep pays for permanent upgrades, but dying costs half of it.
     </p>
     <div class="cards">${joinHtml(offers, (offer, index) => offerCardHtml(offer, index + 1))}</div>

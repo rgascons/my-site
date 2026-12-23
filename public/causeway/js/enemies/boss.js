@@ -5,7 +5,7 @@ import { damageHero } from "../game/combat.js";
 import { emitParticles, emitRing } from "../game/effects.js";
 import { gainLevel } from "../game/levels.js";
 import { spawnDrop } from "../game/loot.js";
-import { currentAct, currentBoss, enemyDamageScale, hasRouteEffect, runProgress, state, } from "../game/state.js";
+import { currentAct, currentBoss, enemyDamageScale, hasRouteEffect, isPracticeRun, runProgress, state, } from "../game/state.js";
 import { recordActWin } from "../save/bank.js";
 import { logEvent, saveRun } from "../save/log.js";
 import { showMessage } from "../ui/hud.js";
@@ -19,8 +19,6 @@ const LAST_PHASE = PHASE_COUNT - 1;
 const FALL_SECONDS = 1.5;
 /** Seconds after his death before the exit opens, so the player sees him fall. */
 const EXIT_DELAY = 1.6;
-/** In practice he drops only this share of his gold. */
-const PRACTICE_GOLD_SHARE = 0.25;
 const GOLD_COLOR = '#ffd23f';
 /** Looked up each time, because these files import each other and so load in any order. */
 function currentBehavior() {
@@ -198,16 +196,15 @@ export function finishBossFight(boss) {
     sounds.toll();
     sounds.level();
     // practice does not count: the reward is for crossing the whole act
-    state.isFirstActWin = state.record.startedFrom === 'start' && recordActWin(state.act);
+    state.isFirstActWin = !isPracticeRun() && recordActWin(state.act);
     showMessage(farewell, state.isFirstActWin && state.act === EVOLUTION_UNLOCK_ACT
         ? 'Your powers can now evolve. Step into the light'
         : 'Step into the light to finish the act');
 }
 function dropBossGold(boss) {
-    const share = state.record.startedFrom === 'boss' ? PRACTICE_GOLD_SHARE : 1;
     for (let index = 0; index < 18; index++) {
         const base = randomBetween(3, 6) * (1 + runProgress()) * 1.6;
-        const amount = Math.round(base * state.totals.gold * share);
+        const amount = Math.round(base * state.totals.gold);
         spawnDrop({ kind: 'gold', amount }, boss.x, boss.y);
     }
 }

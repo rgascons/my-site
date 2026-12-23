@@ -12,6 +12,10 @@ export const input = { x: 0, y: 0 };
 export function hasRouteEffect(id) {
     return state.route.curse === id || state.route.boon === id;
 }
+/** Whether this run is only for practice, and so earns and unlocks nothing. */
+export function isPracticeRun() {
+    return state.record.startedFrom !== 'start';
+}
 /** The act this run crosses. */
 export function currentAct() {
     return ACTS[state.act - 1];

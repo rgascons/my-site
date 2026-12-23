@@ -80,7 +80,7 @@ export function draw(now) {
     }
     drawGround(now);
     drawActors(now);
-    drawAir();
+    drawAir(now);
     drawNight();
     drawLabels();
     drawLowHealthWarning();

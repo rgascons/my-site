@@ -1,8 +1,7 @@
 import { keysOf, pickRandom, random, takeRandom } from "../core/utils.js";
 import { CLASSES, DEFAULT_CLASS } from "../data/classes.js";
-import { EVOLUTIONS } from "../data/evolutions.js";
 import { ITEM_SLOTS, SPECIAL_EFFECTS } from "../data/items.js";
-import { MAX_POWER_RANK, POWERS } from "../data/powers.js";
+import { MAX_POWER_RANK } from "../data/powers.js";
 import { campStageOf, lastStageOf } from "../data/acts.js";
 import { camera } from "../draw/view.js";
 import { TUNING } from "../tuning.js";
@@ -10,16 +9,17 @@ import { updateProgressBar } from "../ui/hud.js";
 import { progressAt, updatePathfinding } from "../world/paths.js";
 import { readyEvolutions } from "./evolutions.js";
 import { makeItem } from "./items.js";
+import { evolutionsOfAct, powersOfAct } from "./power-pool.js";
 import { enterStage, startRun } from "./run.js";
 import { currentAct, state } from "./state.js";
 import { recalculateTotals } from "./totals.js";
 /** How far in front of the boss's gate the player starts. */
 const DISTANCE_FROM_BOSS_GATE = 330;
 /** Invents a middling build, as it would be at the camp or at the boss. */
-export function createSampleBuild(atBoss = false, classId = DEFAULT_CLASS) {
+export function createSampleBuild(atBoss = false, classId = DEFAULT_CLASS, act = 1) {
     const { startingPower } = CLASSES[classId];
     const powers = { [startingPower]: 1 };
-    const availablePowers = keysOf(POWERS).filter((id) => id !== startingPower);
+    const availablePowers = powersOfAct(act).filter((id) => id !== startingPower);
     const chosenPowers = [startingPower];
     while (chosenPowers.length < 4) {
         chosenPowers.push(takeRandom(availablePowers));
@@ -33,7 +33,7 @@ export function createSampleBuild(atBoss = false, classId = DEFAULT_CLASS) {
     const itemCount = atBoss ? 4 : 3;
     while (keysOf(items).length < itemCount) {
         const slot = pickRandom(keysOf(ITEM_SLOTS).filter((candidate) => !items[candidate]));
-        items[slot] = makeItem(random() < 0.4, slot);
+        items[slot] = makeItem(random() < 0.4, slot, act);
     }
     if (atBoss) {
         const stats = { damage: 4, health: 3, cooldown: 3, area: 3, armor: 2, critical: 2 };
@@ -48,15 +48,18 @@ function makeBustedItem(slot, effect, bonuses) {
     const noun = ITEM_SLOTS[slot].nouns[0].toLowerCase();
     return { slot, effect, bonuses, name: `${prefix} ${noun}`, isRare: true, strength: strengths[1] };
 }
-/** Everything at once: every power at its highest rank, every evolution, and matching items. */
-export function createBustedBuild(classId = DEFAULT_CLASS) {
-    const powers = Object.fromEntries(keysOf(POWERS).map((id) => [id, MAX_POWER_RANK]));
+/**
+ * Everything an act has at once: every power at its highest rank, however many a player could
+ * carry, every evolution, and matching items.
+ */
+export function createBustedBuild(classId = DEFAULT_CLASS, act = 1) {
+    const powers = Object.fromEntries(powersOfAct(act).map((id) => [id, MAX_POWER_RANK]));
     return {
         classId,
         level: 60,
         gold: 0,
         powers,
-        evolutions: keysOf(EVOLUTIONS),
+        evolutions: evolutionsOfAct(act),
         items: {
             weapon: makeBustedItem('weapon', 'echo', { damage: 13, critical: 10 }),
             ring: makeBustedItem('ring', 'ignite', { damage: 13, cooldown: 10 }),
@@ -71,7 +74,6 @@ export function createBustedBuild(classId = DEFAULT_CLASS) {
 /** Starts a run with the given build, at the camp of an act or just before its boss. */
 export function startPractice(build, atBoss = false, actNumber = 1) {
     startRun(build.classId, actNumber);
-    state.starterGold = build.gold;
     state.gold = build.gold;
     state.startingPicks = 0;
     state.level = build.level;

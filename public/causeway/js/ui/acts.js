@@ -1,7 +1,8 @@
 import { ACTS } from "../data/acts.js";
+import { describeEffect } from "../data/items.js";
 import { TILESETS } from "../data/tiles.js";
 import { floorPatternOf } from "../draw/tiles.js";
-import { startRun } from "../game/run.js";
+import { startFullRun } from "../game/run.js";
 import { state } from "../game/state.js";
 import { bank, isActUnlocked } from "../save/bank.js";
 import { openClassChoice } from "./classes.js";
@@ -25,10 +26,13 @@ function actCardHtml({ name, description, tiles }, number) {
       <div>${isUnlocked ? description : `Beat act ${number - 1} to come here`}</div>
     </button>`;
 }
+function keptItemHtml(item) {
+    return `<p>You begin with the item you kept: <b class="gold">${item.name}</b>. ${describeEffect(item)}.</p>`;
+}
 function openActChoice() {
     const chooseAct = (number) => {
         lastAct = number;
-        openClassChoice((classId) => startRun(classId, number));
+        openClassChoice((classId) => startFullRun(classId, number), { act: number, isFullRun: true });
     };
     const newestAct = Math.min(ACTS.length, bank.actsBeaten + 1);
     const suggestedAct = lastAct ?? newestAct;
@@ -43,6 +47,7 @@ function openActChoice() {
     openDialog(`<h2>Where to?</h2>
     <div class="cards">${joinHtml(ACTS, (act, index) => actCardHtml(act, index + 1))}</div>
     <p>Every run crosses one act, and starts again at level 1.</p>
+    ${bank.keptItem ? keptItemHtml(bank.keptItem) : ''}
     ${buttonHtml('g', `${ACTS[suggestedAct - 1].name} (Enter)`)}
     ${buttonHtml('x', 'Back (X)', { isSecondary: true })}`, actions);
     state.openScreen = 'acts';
@@ -53,6 +58,6 @@ export function openNewRun() {
         openActChoice();
     }
     else {
-        openClassChoice(startRun);
+        openClassChoice((classId) => startFullRun(classId, 1), { isFullRun: true });
     }
 }

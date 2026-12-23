@@ -3,6 +3,9 @@ import { hypot, keysOf, pickRandom, random, randomBetween, TAU } from "../core/u
 import { canBeHit, damageEnemy, explode } from "./combat.js";
 import { emitParticles, emitRing } from "./effects.js";
 import { castStormBell, freezeEnemy, pullIntoSmoke } from "./evolutions.js";
+import { dropKegs, updateKegs } from "./kegs.js";
+import { updateLantern, updateWisps } from "./lantern.js";
+import { throwPickaxes, updatePickaxes } from "./pickaxes.js";
 import { state } from "./state.js";
 /** Map units per second. */
 export const BOLT_SPEED = 560;
@@ -18,6 +21,8 @@ const POWER_CASTS = {
     frost: { cooldown: (rank) => 2.9 - 0.1 * rank, cast: castFrostPulse },
     chain: { cooldown: (rank) => 2.1 - 0.11 * rank, cast: castChainLightning },
     bells: { cooldown: (rank) => 2.8 - 0.16 * rank, cast: castBells },
+    kegs: { cooldown: (rank) => 2.1 - 0.09 * rank, cast: dropKegs },
+    pickaxes: { cooldown: (rank) => 1.9 - 0.08 * rank, cast: throwPickaxes },
 };
 /** The enemies that can be hit within reach of a point, nearest first. */
 export function findNearestEnemies(x, y, radius, limit = Infinity, ignored) {
@@ -276,5 +281,13 @@ export function updatePowers(deltaSeconds) {
     }
     if (powers.burningWake) {
         updateBurningWake(powers.burningWake);
+    }
+    updateKegs(deltaSeconds);
+    updatePickaxes(deltaSeconds);
+    if (powers.lantern) {
+        updateLantern(powers.lantern, deltaSeconds);
+    }
+    if (evolutions.smoke) {
+        updateWisps(deltaSeconds);
     }
 }

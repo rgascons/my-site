@@ -3,7 +3,7 @@
  * units, where up is negative y. Most are drawn from back to front.
  */
 import { TAU } from "../core/utils.js";
-import { drawEyes, drawPrism, shadeColor } from "./blocks.js";
+import { drawBarrel, drawEyes, drawPrism, shadeColor } from "./blocks.js";
 import { HERO_PAINTERS } from "./hero-painters.js";
 /** A painter for each sprite. `color` is only used by those that come in several colors. */
 export const SPRITE_PAINTERS = {
@@ -212,6 +212,16 @@ export const SPRITE_PAINTERS = {
         drawPrism(context, 0, -3, 16, 20, '#7d5d3e', 0.9);
         drawPrism(context, 0, -23, 13, 2, '#c9a472', 1);
     },
+    /** Crystals of the cavern, which glow from within. */
+    geode(context) {
+        drawPrism(context, 0, 4, 25, 7, '#3b3a5e', 0.8);
+        drawPrism(context, -13, 1, 9, 34, '#5fc9d6', 0.15);
+        drawPrism(context, 14, 2, 8, 26, '#7a7fe0', 0.15);
+        drawPrism(context, 0, -2, 13, 58, '#8ff0ea', 0.18);
+        context.fillStyle = '#ffffff88';
+        context.fillRect(-5, -36, 3, 18);
+        context.fillRect(-15, -20, 2, 9);
+    },
     ore(context) {
         drawPrism(context, 0, 2, 26, 22, '#5d5662', 0.7);
         drawPrism(context, -6, -16, 15, 18, '#6e6673', 0.5);
@@ -247,6 +257,25 @@ export const SPRITE_PAINTERS = {
         drawPrism(context, -15, 5, 10, 30, '#453e4d', 0.1);
         drawPrism(context, 14, 6, 9, 22, '#3d3745', 0.1);
         drawPrism(context, 0, 0, 16, 62, '#524a5b', 0.1);
+    },
+    /** The player's own keg: wood and brass, so that nobody takes it for a powder carrier's. */
+    keg: drawBarrel,
+    /** A pickaxe that is stuck in the ground, with its head up. */
+    rod(context) {
+        drawPrism(context, 0, 0, 6, 3, '#4d4754');
+        context.lineCap = 'round';
+        context.strokeStyle = '#a8683a';
+        context.lineWidth = 5;
+        context.beginPath();
+        context.moveTo(0, 0);
+        context.lineTo(3, -38);
+        context.stroke();
+        context.strokeStyle = '#e4ecf5';
+        context.lineWidth = 6;
+        context.beginPath();
+        context.moveTo(-15, -30);
+        context.quadraticCurveTo(3, -48, 21, -32);
+        context.stroke();
     },
     redtree(context) {
         drawPrism(context, 0, 2, 8, 44, '#4a3626', 0.7);

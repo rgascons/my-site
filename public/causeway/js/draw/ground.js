@@ -5,10 +5,13 @@ import { TILESETS } from "../data/tiles.js";
 import { isExitOpen } from "../enemies/boss.js";
 import { isLitLamp, LAMPLIGHT_RADIUS } from "../enemies/lamplight.js";
 import { POWDER_COLOR } from "../enemies/powder.js";
+import { PLATE_COLOR } from "../game/combat.js";
 import { reaperPullRadius } from "../game/evolutions.js";
+import { lanternRadius, wispRadius } from "../game/lantern.js";
 import { smokeRadius } from "../game/powers.js";
 import { state } from "../game/state.js";
 import { SHRINE_CHARGE_SECONDS, SHRINE_RADIUS } from "../world/goals.js";
+import { streamState } from "../world/streams.js";
 import { drawBossGround } from "./boss.js";
 import { drawDisc, strokeArc, strokeLine, traceSlice } from "./shapes.js";
 import { drawSprite, getSprite } from "./sprites.js";
@@ -163,8 +166,39 @@ function drawShrineCircle({ x, y, chargeSeconds, isUsed }) {
         context.fill();
     }
 }
+/** A channel across the path: dark when it is dry, and glowing more and more before it fills. */
+function drawStream(stream, now) {
+    const { startX, startY, endX, endY, radius } = stream;
+    const { phase, fraction } = streamState(stream);
+    const start = [startX, startY];
+    const end = [endX, endY];
+    strokeLine(start, end, '#1d1516', radius * 2 + 8);
+    strokeLine(start, end, '#3a2623', radius * 2 - 6);
+    if (phase === 'dry') {
+        strokeLine(start, end, '#6b2f1c', 6); // the last of it, still warm
+        return;
+    }
+    if (phase === 'warning') {
+        context.globalAlpha = 0.35 + 0.35 * Math.abs(Math.sin(now / 90));
+        strokeLine(start, end, '#ff5a1f', (radius * 2 - 6) * (0.25 + 0.75 * fraction));
+        context.globalAlpha = 1;
+        return;
+    }
+    context.globalAlpha = Math.min(1, (1 - fraction) * 5);
+    strokeLine(start, end, '#e8431a', radius * 2 - 2);
+    strokeLine(start, end, '#ff8a2e', radius * 1.4);
+    strokeLine(start, end, '#ffd98a', radius * 0.6);
+    for (let blob = 0; blob < 6; blob++) {
+        const share = (now / 900 + blob / 6) % 1;
+        const x = startX + (endX - startX) * share;
+        const y = startY + (endY - startY) * share;
+        drawDisc(x, y, 7 + (blob % 3) * 3, '#fff1c9cc');
+    }
+    context.globalAlpha = 1;
+}
 function drawPlaces(now) {
     const { map } = state;
+    map.streams.forEach((stream) => drawStream(stream, now));
     drawArena();
     drawCollapse(now);
     drawHoles();
@@ -198,6 +232,27 @@ function drawSmoke(now) {
         const puffX = x + Math.cos(angle) * distance;
         const puffY = y + Math.sin(angle) * distance;
         drawDisc(puffX, puffY, radius * 0.2, '#cdee8433');
+    }
+}
+/** The player's light is white, so that nobody takes it for a lampkeeper's. */
+function drawLantern(now) {
+    if (!state.powers.lantern) {
+        return;
+    }
+    const { x, y } = state.hero;
+    const radius = lanternRadius();
+    drawDisc(x, y, radius, '#ffffff1c', '#ffffff99', 2.5);
+    for (let index = 0; index < 12; index++) {
+        const angle = (index * TAU) / 12 + now / 4000;
+        const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+        strokeLine([x + cos * (radius - 12), y + sin * (radius - 12)], [x + cos * (radius + 5), y + sin * (radius + 5)], '#ffffffaa', 3);
+    }
+}
+function drawWisps(now) {
+    const radius = wispRadius();
+    for (const { x, y } of state.wisps) {
+        drawDisc(x, y, radius * (0.95 + 0.05 * Math.sin(now / 180 + x)), '#cff5a044', '#f0ffd0cc', 3);
+        drawDisc(x, y, radius * 0.55, '#f0ffd055');
     }
 }
 function drawFire(now) {
@@ -292,6 +347,9 @@ function drawDodgeRing() {
     const length = span - gap * 2;
     const readyColor = hero.slowSeconds > 0 ? '#9be8ff' : '#ffffff';
     drawDisc(hero.x + 3, hero.y + 3, 17, '#1c2b2877');
+    if (totals.plated && state.time >= state.plateReadyAt) {
+        drawDisc(hero.x, hero.y, 34, null, PLATE_COLOR, 6);
+    }
     for (let index = 0; index < maxDodges; index++) {
         const start = firstAngle + index * span + gap;
         const drawArc = (fraction, color, lineWidth) => {
@@ -326,7 +384,9 @@ export function drawGround(now) {
     drawPath();
     drawPlaces(now);
     drawLamplight(now);
+    drawLantern(now);
     drawSmoke(now);
+    drawWisps(now);
     drawFire(now);
     drawLeapWarnings();
     drawBossGround();

@@ -1,5 +1,6 @@
 import { clamp, random, randomBetween } from "../core/utils.js";
 import { MONSTERS } from "../data/monsters.js";
+import { TILESETS } from "../data/tiles.js";
 import { currentAct, currentMapIndex, hasRouteEffect, healthScaleAt, state, } from "../game/state.js";
 import { TUNING } from "../tuning.js";
 import { showMessage } from "../ui/hud.js";
@@ -148,7 +149,8 @@ function sendAmbush(awakeCount) {
     if (state.reserves <= 0 || awakeCount >= wantedCount) {
         return;
     }
-    const spawnPoint = findSpawnPoint(28, random() < 0.75 ? 1 : -1);
+    const { ambushesFromAhead = 0.75 } = TILESETS[state.route.tile];
+    const spawnPoint = findSpawnPoint(28, random() < ambushesFromAhead ? 1 : -1);
     if (!spawnPoint) {
         return;
     }

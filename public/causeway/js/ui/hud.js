@@ -7,6 +7,7 @@ import { campStageOf, stageName } from "../data/acts.js";
 import { BOONS, CURSES } from "../data/routes.js";
 import { bossHealthShare, isBossFightActive, isBossProtected } from "../enemies/boss.js";
 import { hasEvolved } from "../game/evolutions.js";
+import { freePowerSlots } from "../game/power-pool.js";
 import { currentAct, currentBoss, state } from "../game/state.js";
 import { joinHtml } from "./html.js";
 function toPercent(share) {
@@ -71,6 +72,10 @@ function slotIconHtml(slot) {
 }
 /** Redraws the row of powers and items. Call this when any of them changes. */
 export function updateLoadoutBar() {
-    getElement('#power-icons').innerHTML = joinHtml(entriesOf(state.powers), powerIconHtml);
+    const { powerLimit } = currentAct();
+    const freeSlots = powerLimit ? freePowerSlots() : 0;
+    getElement('#power-icons').innerHTML =
+        joinHtml(entriesOf(state.powers), powerIconHtml) +
+            '<div class="icon free"></div>'.repeat(freeSlots);
     getElement('#item-icons').innerHTML = joinHtml(keysOf(ITEM_SLOTS), slotIconHtml);
 }

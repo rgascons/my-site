@@ -1,17 +1,18 @@
 import { sounds } from "../core/sound.js";
 import { keysOf, random, takeRandom } from "../core/utils.js";
 import { EVOLUTIONS } from "../data/evolutions.js";
-import { MAX_POWER_RANK, POWERS } from "../data/powers.js";
+import { POWERS } from "../data/powers.js";
 import { STATS } from "../data/stats.js";
 import { evolve, readyEvolutions } from "../game/evolutions.js";
 import { healingMultiplier, healWithText } from "../game/healing.js";
+import { pickPowersToOffer } from "../game/power-pool.js";
 import { startingPickCount } from "../game/run.js";
 import { state } from "../game/state.js";
 import { recalculateTotals } from "../game/totals.js";
 import { logEvent, secondsSince } from "../save/log.js";
 import { TUNING } from "../tuning.js";
 import { openDialog } from "./dialog.js";
-import { joinHtml, powerCardContentHtml } from "./html.js";
+import { joinHtml, powerCardContentHtml, powerLimitText } from "./html.js";
 import { updateLoadoutBar } from "./hud.js";
 const CHOICE_COUNT = 3;
 /** At most this many of the choices are evolutions, so there is always an ordinary power too. */
@@ -95,12 +96,7 @@ function openStatChoice(level) {
 /** A power that is ready to evolve always takes one of the places. */
 function pickPowerChoices(isStartingPick) {
     const evolutions = isStartingPick ? [] : readyEvolutions().slice(0, MAX_EVOLUTION_CHOICES);
-    const available = keysOf(POWERS).filter((id) => (state.powers[id] ?? 0) < MAX_POWER_RANK);
-    const powers = [];
-    while (evolutions.length + powers.length < CHOICE_COUNT && available.length > 0) {
-        powers.push(takeRandom(available));
-    }
-    return { evolutions, powers };
+    return { evolutions, powers: pickPowersToOffer(CHOICE_COUNT - evolutions.length) };
 }
 function evolutionCardHtml(id, key) {
     return `
@@ -183,6 +179,6 @@ function openPowerChoice(level, isStartingPick = false) {
       ${joinHtml(powers, (id, index) => powerCardHtml(id, firstPowerKey + index))}
     </div>
     ${canHeal ? healCardHtml(healAmount) : ''}
-    <p>Click one, or press ${canHeal ? '1 to 4' : '1, 2 or 3'}</p>`, actions);
+    <p>${powerLimitText()} Click one, or press ${canHeal ? '1 to 4' : '1, 2 or 3'}</p>`, actions);
     state.choices = choices;
 }

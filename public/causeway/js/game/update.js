@@ -12,6 +12,7 @@ import { openLevelUp, openStartingPick } from "../ui/levelup.js";
 import { updateCamp } from "../world/camp.js";
 import { updateGoals } from "../world/goals.js";
 import { updateFirePatches, updateTelegraphs } from "../world/hazards.js";
+import { updateStreams } from "../world/streams.js";
 import { updateHero } from "./hero.js";
 import { updateDrops } from "./loot.js";
 import { updatePowers } from "./powers.js";
@@ -31,6 +32,7 @@ const MAP_UPDATES = [
     updateShots,
     updateOrbs,
     updateFirePatches,
+    updateStreams,
     updateDrops,
     updateGoals,
 ];

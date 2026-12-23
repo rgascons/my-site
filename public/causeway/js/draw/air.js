@@ -52,6 +52,14 @@ function drawOrbs() {
         fillCircle(x, y, 5.5 * zoom, '#fff');
     }
 }
+/** The bright heart of each wisp. */
+function drawWispLights(now) {
+    for (const wisp of state.wisps) {
+        const [x, y] = toScreen(wisp.x, wisp.y, 24 + Math.sin(now / 220 + wisp.x) * 5);
+        fillCircle(x, y, 17 * zoom, '#d8f59a66');
+        fillCircle(x, y, 9 * zoom, '#f7ffe0');
+    }
+}
 function drawShot(shot) {
     const height = shot.isIceShard ? 16 : 18;
     const head = toScreen(shot.x, shot.y, height);
@@ -101,10 +109,11 @@ function drawAirEffects() {
     }
 }
 /** Draws everything in the air, over the actors. */
-export function drawAir() {
+export function drawAir(now) {
     drawFallingHazards();
     drawCasting();
     drawOrbs();
+    drawWispLights(now);
     state.shots.forEach(drawShot);
     drawAirEffects();
 }

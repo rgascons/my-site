@@ -23,4 +23,30 @@ export const EVOLUTIONS = {
         name: 'Glass winter',
         description: 'Your pulse freezes monsters solid. Slowed ones shatter into ice shards when they die.',
     },
+    burningWake: {
+        partner: 'kegs',
+        name: 'Chain blast',
+        description: 'Your fire sets off kegs. Their blasts are bigger, and leave more fire.',
+    },
+    chain: {
+        partner: 'pickaxes',
+        name: 'Lightning rods',
+        description: 'Pickaxes stick in the ground for a while, and lightning jumps between them.',
+    },
+    smoke: {
+        partner: 'lantern',
+        name: "Will-o'-wisps",
+        description: 'Three glowing clouds leave your smoke and hunt monsters on their own.',
+    },
 };
+/** An evolution that a power is part of, whichever of the two evolves, and the other power. */
+export function findEvolutionWith(power) {
+    const ids = Object.keys(EVOLUTIONS);
+    const id = ids.find((candidate) => candidate === power) ??
+        ids.find((candidate) => EVOLUTIONS[candidate].partner === power);
+    if (!id) {
+        return null;
+    }
+    const { name, partner } = EVOLUTIONS[id];
+    return { name, otherPower: id === power ? partner : id };
+}

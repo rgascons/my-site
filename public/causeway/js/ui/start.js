@@ -38,16 +38,21 @@ function introductionHtml() {
   </p>
   <p>
     Kill the elites at a gate to open it and gain a level. Stand on a shrine to call an elite that
-    carries double gold. Gold you bring back buys permanent upgrades and unlocks classes. Dying costs half of it.
+    carries double gold. Gold you bring back buys permanent upgrades and unlocks classes, but dying
+    costs half of it, and what you do not spend is lost when your next run begins.
     ${savingHtml()}
   </p>`;
 }
+/** Opens the class choice for a practice run. */
+function practice(begin, act = 1) {
+    return () => openClassChoice(begin, { act, isPractice: true });
+}
 const PRACTICE_ACTIONS = {
-    c: () => openClassChoice((id) => startPractice(createSampleBuild(false, id))),
-    b: () => openClassChoice((id) => startPractice(createSampleBuild(true, id), true)),
-    f: () => openClassChoice((id) => startPractice(createSampleBuild(true, id), true, 2)),
-    x: () => openClassChoice((id) => startPractice(createBustedBuild(id), true)),
-    z: () => openClassChoice((id) => startPractice(createBustedBuild(id), true, 2)),
+    c: practice((id) => startPractice(createSampleBuild(false, id))),
+    b: practice((id) => startPractice(createSampleBuild(true, id), true)),
+    f: practice((id) => startPractice(createSampleBuild(true, id, 2), true, 2), 2),
+    x: practice((id) => startPractice(createBustedBuild(id), true)),
+    z: practice((id) => startPractice(createBustedBuild(id, 2), true, 2), 2),
 };
 function practiceButtonsHtml() {
     return `
@@ -63,7 +68,7 @@ export function openStartScreen() {
     const hasProgress = bank.gold > 0 || keysOf(bank.upgrades).length > 0 || bank.unlockedClasses.length > 0;
     openDialog(`<h1>Causeway</h1>
     ${introductionHtml()}
-    ${hasProgress ? `<p><b class="gold">${bank.gold} gold banked</b></p>` : ''}
+    ${hasProgress ? `<p><b class="gold">${bank.gold} gold to spend</b></p>` : ''}
     <p>${bankStatusText()}</p>
     ${buttonHtml('g', 'Start (Enter)')}
     ${hasProgress ? buttonHtml('u', 'Upgrades (U)', { isSecondary: true }) : ''}

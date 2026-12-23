@@ -8,16 +8,17 @@ import { TILESETS } from "../data/tiles.js";
 import { camera } from "../draw/view.js";
 import { guardHealthLevel, populateZone } from "../enemies/horde.js";
 import { spawnPack } from "../enemies/spawn.js";
-import { bank, saveBank } from "../save/bank.js";
-import { createRunRecord, measurePace, recordMap, saveRun } from "../save/log.js";
+import { bank, forfeitGold, saveBank } from "../save/bank.js";
+import { createRunRecord, logEvent, measurePace, recordMap, saveRun } from "../save/log.js";
 import { TUNING } from "../tuning.js";
 import { showMessage, updateHud, updateLoadoutBar, updateProgressBar } from "../ui/hud.js";
 import { openRouteChoice } from "../ui/routes.js";
 import { openResultScreen } from "../ui/result.js";
 import { generateMap } from "../world/map.js";
 import { updatePathfinding } from "../world/paths.js";
+import { wearKeptItem } from "./keeping.js";
 import { collectDrop } from "./loot.js";
-import { currentAct, currentBoss, currentMapIndex, setState, state } from "./state.js";
+import { currentAct, currentBoss, currentMapIndex, setState, state, isPracticeRun, } from "./state.js";
 import { recalculateTotals } from "./totals.js";
 function createHero() {
     return {
@@ -67,6 +68,9 @@ function createStageState(stage, time, level, kills) {
         effects: [],
         floatingTexts: [],
         scythes: [],
+        kegs: [],
+        pickaxes: [],
+        wisps: [],
         bossFight: null,
         progress: 0,
         bestProgress: 0,
@@ -130,7 +134,6 @@ function createRunState(classId, act) {
         upgrades,
         powerCooldowns: {},
         secondWinds: upgrades.secondWind ?? 0,
-        starterGold: 0,
         route,
         routeOffers: null,
         visitedTiles: [],
@@ -145,8 +148,11 @@ function createRunState(classId, act) {
         orbsCut: 0,
         smokeCooldown: 0,
         enemiesInSmoke: 0,
+        rodCooldown: 0,
+        lanternCooldown: 0,
         distanceSinceFire: 0,
         distanceSinceStride: 0,
+        plateReadyAt: 0,
         nextSpiteAt: 0,
         screenShake: 0,
         slowMotionSeconds: 0,
@@ -166,6 +172,18 @@ export function startRun(classId = DEFAULT_CLASS, act = 1) {
     recalculateTotals();
     state.hero.health = state.totals.maxHealth;
     enterStage(0);
+}
+/**
+ * Starts a run that counts. It begins with the item kept from the one before, but gold that was
+ * not spent is lost.
+ */
+export function startFullRun(classId, act) {
+    startRun(classId, act);
+    if (bank.gold > 0) {
+        logEvent('forfeit', { gold: bank.gold });
+        forfeitGold();
+    }
+    wearKeptItem();
 }
 /** Builds a stage and puts the player at its start. Without a route, the current one is kept. */
 export function enterStage(stage, route = state.route) {
@@ -271,9 +289,7 @@ export function completeStage() {
 export function finishRun(result) {
     state.isOver = true;
     const hasWon = result === 'won';
-    const unspentStarterGold = Math.max(0, state.starterGold - state.goldSpent);
-    const earnsGold = state.record.startedFrom !== 'busted';
-    const goldEarned = earnsGold ? state.gold - unspentStarterGold : 0;
+    const goldEarned = isPracticeRun() ? 0 : state.gold;
     const goldLost = hasWon ? 0 : Math.ceil(goldEarned / 2);
     const goldKept = goldEarned - goldLost;
     if (!hasWon) {

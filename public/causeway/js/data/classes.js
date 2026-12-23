@@ -23,6 +23,31 @@ export const CLASSES = {
         startingPower: 'bells',
         price: 950,
     },
+    sapper: {
+        name: 'Sapper',
+        description: 'Never leaves a place the way it was. Walk ahead, not behind.',
+        startingPower: 'kegs',
+        price: 1450,
+        firstAct: 2,
+    },
+    delver: {
+        name: 'Delver',
+        description: 'Threw a pickaxe in anger once. It came back.',
+        startingPower: 'pickaxes',
+        price: 1450,
+        firstAct: 2,
+    },
+    canary: {
+        name: 'Canary',
+        description: 'Goes in first, so that the others know. Has never been wrong.',
+        startingPower: 'lantern',
+        price: 1450,
+        firstAct: 2,
+    },
 };
 /** Free for everyone. Stands on the start screen, and is suggested first. */
 export const DEFAULT_CLASS = 'lamplighter';
+/** Whether a class can play an act. Those from the mines never go back up to the causeway. */
+export function canPlayAct(id, act) {
+    return act >= (CLASSES[id].firstAct ?? 1);
+}

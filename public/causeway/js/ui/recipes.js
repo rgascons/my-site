@@ -1,8 +1,8 @@
-import { keysOf } from "../core/utils.js";
 import { BELLRINGER } from "../data/boss.js";
 import { EVOLUTION_RANK, EVOLUTIONS } from "../data/evolutions.js";
 import { POWERS } from "../data/powers.js";
 import { areEvolutionsUnlocked, hasEvolved } from "../game/evolutions.js";
+import { evolutionsOfAct } from "../game/power-pool.js";
 import { state } from "../game/state.js";
 import { joinHtml } from "./html.js";
 /** How far a power is from the rank a recipe needs. */
@@ -39,5 +39,5 @@ export function recipePanelHtml() {
     if (!areEvolutionsUnlocked()) {
         return `<h3>Recipes</h3><p>Defeat ${BELLRINGER.nameInText} to learn how powers evolve.</p>`;
     }
-    return `<h3>Recipes</h3><ul class="recipes">${joinHtml(keysOf(EVOLUTIONS), recipeHtml)}</ul>`;
+    return `<h3>Recipes</h3><ul class="recipes">${joinHtml(evolutionsOfAct(state.act), recipeHtml)}</ul>`;
 }

@@ -12,6 +12,7 @@ import { celebrateSecondWind, emitParticles, emitRing } from "./effects.js";
 import { shatterEnemy } from "./evolutions.js";
 import { healWithText } from "./healing.js";
 import { makeItem } from "./items.js";
+import { lanternMultiplier } from "./lantern.js";
 import { gainLevel } from "./levels.js";
 import { spawnDrop } from "./loot.js";
 import { finishRun } from "./run.js";
@@ -19,6 +20,7 @@ import { addToTally, currentMapIndex, enemyHealthScale, hasRouteEffect, runProgr
 /** Enemies closer than this take more damage from a Reaping item. */
 const REAP_DISTANCE = 170;
 const MAX_FLOATING_TEXTS = 70;
+export const PLATE_COLOR = '#d5dbe2';
 /** An enemy only flashes if at least this share of a hit gets through. */
 const MIN_SHARE_TO_FLASH = 0.1;
 /** Seconds after a hit during which the player cannot be hurt again. */
@@ -41,8 +43,12 @@ function rollDamage(enemy, baseDamage, options) {
         isCritical = true;
     }
     if (!options.ignoresBonuses) {
+        damage *= lanternMultiplier(enemy);
         if (totals.brittle && enemy.slowSeconds > 0) {
             damage *= 1 + totals.brittle;
+        }
+        if (totals.ruthless && enemy.stunSeconds > 0) {
+            damage *= 1 + totals.ruthless;
         }
         if (totals.reap && hypot(enemy.x - hero.x, enemy.y - hero.y) < REAP_DISTANCE) {
             damage *= 1 + totals.reap;
@@ -152,6 +158,9 @@ export function killEnemy(enemy, options) {
     if (enemy.elite) {
         rewardElite(enemy);
     }
+    else if (enemy.xp && state.totals.gilded && random() < state.totals.gilded) {
+        dropGold(enemy, 1);
+    }
 }
 function explodeCorpse(enemy, damage) {
     state.delayedActions.push({
@@ -162,15 +171,18 @@ function explodeCorpse(enemy, damage) {
         }),
     });
 }
+function dropGold({ x, y }, multiplier) {
+    const base = randomBetween(3, 6) * (1 + runProgress());
+    const amount = Math.round(base * state.totals.gold * multiplier);
+    spawnDrop({ kind: 'gold', amount }, x, y);
+}
 function rewardElite(enemy) {
     const { pack } = enemy;
     pack.aliveCount--;
     state.eliteKills++;
     const goldDrops = pack.kind === 'blue' ? 2 : 7;
     for (let index = 0; index < goldDrops; index++) {
-        const base = randomBetween(3, 6) * (1 + runProgress());
-        const amount = Math.round(base * state.totals.gold * (pack.goldMultiplier ?? 1));
-        spawnDrop({ kind: 'gold', amount }, enemy.x, enemy.y);
+        dropGold(enemy, pack.goldMultiplier ?? 1);
     }
     if (state.totals.harvest) {
         healWithText(state.totals.harvest, 'item');
@@ -242,7 +254,7 @@ export function damageHero(baseDamage, source, attacker) {
         }
         return false;
     }
-    if (hero.invulnerableSeconds > 0) {
+    if (hero.invulnerableSeconds > 0 || blockWithPlate()) {
         return false;
     }
     const damage = reduceDamage(baseDamage, attacker);
@@ -261,6 +273,19 @@ export function damageHero(baseDamage, source, attacker) {
         hero.health = 0;
         finishRun('died');
     }
+    return true;
+}
+/** Plated items block one hit completely, and then need time to grow a new plate. */
+function blockWithPlate() {
+    const { hero, totals } = state;
+    if (!totals.plated || state.time < state.plateReadyAt) {
+        return false;
+    }
+    state.plateReadyAt = state.time + totals.plated;
+    hero.invulnerableSeconds = SECONDS_BETWEEN_HITS;
+    emitRing(hero.x, hero.y, 60, 0.3, PLATE_COLOR);
+    emitParticles(hero.x, hero.y, PLATE_COLOR, 10);
+    sounds.shieldBreak();
     return true;
 }
 /** Spiteful items hurt everything near a player who is hit, at most once a second. */

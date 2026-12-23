@@ -1,17 +1,19 @@
 import { getElement } from "../core/dom.js";
 import { isPracticeEnabled } from "../core/flags.js";
+import { sounds } from "../core/sound.js";
 import { formatTime } from "../core/utils.js";
 import { BELLRINGER } from "../data/boss.js";
 import { EVOLUTION_RANK, EVOLUTION_UNLOCK_ACT } from "../data/evolutions.js";
 import { campStageOf, stageName } from "../data/acts.js";
 import { bossHealthShare, isBossFightActive } from "../enemies/boss.js";
 import { areEvolutionsUnlocked } from "../game/evolutions.js";
-import { currentAct, currentBoss, state } from "../game/state.js";
+import { ITEM_KEEPING_ACT, keepableItems, keepItem } from "../game/keeping.js";
+import { currentAct, currentBoss, isPracticeRun, state } from "../game/state.js";
 import { bank } from "../save/bank.js";
 import { keepsRunLogs } from "../save/store.js";
 import { openNewRun } from "./acts.js";
 import { openDialog } from "./dialog.js";
-import { buttonHtml, joinHtml } from "./html.js";
+import { buttonHtml, itemCardHtml, joinHtml } from "./html.js";
 import { openUpgradeScreen } from "./upgrades.js";
 const TITLES = {
     won: 'You beat the act',
@@ -67,14 +69,14 @@ function factsHtml(goldKept) {
         ['Kills', state.kills],
         ['Elites killed', state.eliteKills],
         ['Gold spent', state.goldSpent],
-        ['Gold banked', goldKept],
+        ['Gold brought back', goldKept],
         ['Total time', formatTime(state.time)],
     ];
     return `<dl>${joinHtml(facts, ([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`)}</dl>`;
 }
 /** What the player unlocked with this run, or why a win in practice unlocked nothing. */
 function rewardHtml(result) {
-    const isPracticeWin = result === 'won' && state.record.startedFrom !== 'start';
+    const isPracticeWin = result === 'won' && isPracticeRun();
     if (isPracticeWin && !areEvolutionsUnlocked()) {
         return `<p>Practice does not unlock anything. Defeat ${BELLRINGER.nameInText} in a full run, and your
       powers can evolve.</p>`;
@@ -82,9 +84,18 @@ function rewardHtml(result) {
     if (!state.isFirstActWin) {
         return '';
     }
+    if (state.act === ITEM_KEEPING_ACT) {
+        return `
+    <div class="card evolution reward">
+      <strong>New: you can keep an item</strong>
+      <div>
+        When you lose a run, choose one of your items to begin the next one with. Each can be kept
+        only once.
+      </div>
+    </div>`;
+    }
     if (state.act !== EVOLUTION_UNLOCK_ACT) {
-        return `<p>Your first win against ${currentBoss().nameInText}! The reward, keeping one item when you
-      die, is still being built. It will be yours as soon as it is done.</p>`;
+        return '';
     }
     return `
     <div class="card evolution reward">
@@ -95,18 +106,31 @@ function rewardHtml(result) {
       </div>
     </div>`;
 }
+function spendingText() {
+    return bank.gold > 0
+        ? `You have ${bank.gold} to spend. What is left when your next run begins is lost.`
+        : '';
+}
 function goldHtml(result, goldKept, goldLost) {
-    const { startedFrom } = state.record;
-    if (startedFrom === 'busted') {
-        return 'A busted build earns no gold.';
+    if (isPracticeRun()) {
+        return 'Practice earns no gold.';
     }
     const rest = result === 'won' ? ', all of it' : `, ${goldLost} lost`;
-    const notes = [
-        state.starterGold ? 'Leftover starter gold from practice does not count.' : '',
-        startedFrom === 'boss' ? 'The boss drops a quarter of his usual gold in practice.' : '',
-    ];
-    return `<b class="gold">${goldKept} gold banked</b>${rest}.
-    You now have ${bank.gold} to spend. ${notes.join(' ')}`;
+    return `<b class="gold">${goldKept} gold brought back</b>${rest}. ${spendingText()}`;
+}
+/** The choice of an item for the next run. It can be changed until that begins. */
+function keepItemHtml(items) {
+    if (items.length === 0) {
+        return '';
+    }
+    const cardHtml = (item, index) => {
+        const isChosen = item === bank.keptItem;
+        const caption = isChosen ? 'Kept for your next run' : `Keep (${index + 1})`;
+        return itemCardHtml(item, caption, { action: index + 1, isChosen });
+    };
+    return `
+    <h3>${bank.keptItem ? 'You begin your next run with this' : 'Keep one item for your next run'}</h3>
+    <div class="cards keep-cards">${joinHtml(items, cardHtml)}</div>`;
 }
 /** Numbers for tuning the game, which would only be in the way after an ordinary run. */
 function tuningHtml() {
@@ -118,13 +142,23 @@ function tuningHtml() {
 /** Shows how the run went. `saving` is the last save of its log, which may still be running. */
 export function openResultScreen(result, goldKept, goldLost, saving) {
     const showsTuning = isPracticeEnabled();
+    const items = keepableItems();
+    const actions = { u: openUpgradeScreen, g: openUpgradeScreen, r: openNewRun };
+    items.forEach((item, index) => {
+        actions[index + 1] = () => {
+            keepItem(item);
+            sounds.item();
+            openResultScreen(result, goldKept, goldLost, saving);
+        };
+    });
     openDialog(`<h1>${TITLES[result]}</h1>
     <p>${describeEnding(result)} ${goldHtml(result, goldKept, goldLost)}</p>
     ${rewardHtml(result)}
+    ${keepItemHtml(items)}
     ${factsHtml(goldKept)}
     ${showsTuning ? tuningHtml() : ''}
     ${buttonHtml('u', 'Spend gold (U)')}
-    ${buttonHtml('r', 'New run (R)', { isSecondary: true })}`, { u: openUpgradeScreen, g: openUpgradeScreen, r: openNewRun });
+    ${buttonHtml('r', 'New run (R)', { isSecondary: true })}`, actions);
     if (keepsRunLogs() && showsTuning) {
         void showSaveResult(saving);
     }
