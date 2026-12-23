@@ -1,0 +1,294 @@
+import { pickRandom } from "../core/utils.js";
+import { sounds } from "../core/sound.js";
+import { CLASSES, DEFAULT_CLASS } from "../data/classes.js";
+import { GATE_GUARDS } from "../data/monsters.js";
+import { CAMP_STAGE, LAST_STAGE, stageName } from "../data/acts.js";
+import { BOONS, CURSES } from "../data/routes.js";
+import { MAP_TILE_IDS, TILESETS } from "../data/tiles.js";
+import { camera } from "../draw/view.js";
+import { guardHealthLevel, populateZone } from "../enemies/horde.js";
+import { spawnPack } from "../enemies/spawn.js";
+import { bank, saveBank } from "../save/bank.js";
+import { createRunRecord, measurePace, recordMap, saveRun } from "../save/log.js";
+import { TUNING } from "../tuning.js";
+import { showMessage, updateHud, updateLoadoutBar, updateProgressBar } from "../ui/hud.js";
+import { openRouteChoice } from "../ui/routes.js";
+import { openResultScreen } from "../ui/result.js";
+import { generateMap } from "../world/map.js";
+import { updatePathfinding } from "../world/paths.js";
+import { collectDrop } from "./loot.js";
+import { currentMapIndex, setState, state } from "./state.js";
+import { recalculateTotals } from "./totals.js";
+function createHero() {
+    return {
+        x: 0,
+        y: 0,
+        health: TUNING.playerHealth,
+        invulnerableSeconds: 0,
+        slowSeconds: 0,
+        dashSeconds: 0,
+        facing: 1,
+        walkCycle: 0,
+        dashX: 0,
+        dashY: 0,
+        dodgesReady: 0,
+        dodgeCooldown: 0,
+        dodgeCooldownTotal: 0,
+        hasDodgedHit: false,
+        velocityX: 0,
+        velocityY: 0,
+        nextFireHitAt: 0,
+    };
+}
+function createPaceCounters(startKills, startTime) {
+    return {
+        samples: 0,
+        quietSamples: 0,
+        yellowSeconds: 0,
+        startKills,
+        lastRewardAt: startTime,
+        longestRewardGap: 0,
+        killHistory: [],
+    };
+}
+/** The part of the run that starts afresh on every stage. */
+function createStageState(stage, time, level, kills) {
+    return {
+        stage,
+        stageStartedAt: time,
+        stageStartLevel: level,
+        enemies: [],
+        shots: [],
+        orbs: [],
+        firePatches: [],
+        telegraphs: [],
+        delayedActions: [],
+        drops: [],
+        effects: [],
+        floatingTexts: [],
+        scythes: [],
+        bossFight: null,
+        progress: 0,
+        bestProgress: 0,
+        lingerMark: 0,
+        zone: 0,
+        reserves: 0,
+        roamingPacksLeft: 0,
+        lingerSeconds: 0,
+        lingerWarnedAt: 0,
+        directorCredits: 0,
+        secondsSincePack: 0,
+        spawnCooldown: 0,
+        pathfindingCooldown: 0,
+        leapCooldown: 0,
+        gateFightSeconds: [],
+        damageDealt: {},
+        damageTaken: {},
+        hitsTaken: {},
+        healingDone: {},
+        attacksDodged: {},
+        enemyAttacks: {},
+        dodgeCount: 0,
+        damageSinceSample: 0,
+        killsAtLastSample: kills,
+        paceCounters: createPaceCounters(kills, time),
+    };
+}
+/** Everything a run starts with. The map and the totals are filled in by `startRun`. */
+function createRunState(classId) {
+    const upgrades = { ...bank.upgrades };
+    const route = { tile: pickRandom(MAP_TILE_IDS) };
+    const record = createRunRecord(classId);
+    record.upgrades = upgrades;
+    return {
+        ...createStageState(0, 0, 1, 0),
+        map: null,
+        totals: null,
+        time: 0,
+        hero: createHero(),
+        isOver: false,
+        dialogActions: null,
+        openScreen: '',
+        isShopOpen: false,
+        choices: null,
+        pendingLevelUps: 0,
+        pendingItems: [],
+        startingPicks: 0,
+        level: 1,
+        xp: 0,
+        xpNeeded: TUNING.xpNeeded(1),
+        gold: 0,
+        goldSpent: 0,
+        kills: 0,
+        eliteKills: 0,
+        classId,
+        powers: { [CLASSES[classId].startingPower]: 1 },
+        evolutions: {},
+        items: {},
+        stats: {},
+        upgrades,
+        powerCooldowns: {},
+        secondWinds: upgrades.secondWind ?? 0,
+        starterGold: 0,
+        route,
+        routeOffers: null,
+        visitedTiles: [],
+        shopOffers: null,
+        hasBoughtPower: false,
+        gambleCount: 0,
+        bossCrashes: 0,
+        isFirstActWin: false,
+        nextPackKind: 'blue',
+        directorCooldown: 0,
+        scytheAngle: 0,
+        orbsCut: 0,
+        smokeCooldown: 0,
+        enemiesInSmoke: 0,
+        distanceSinceFire: 0,
+        distanceSinceStride: 0,
+        nextSpiteAt: 0,
+        screenShake: 0,
+        slowMotionSeconds: 0,
+        messageSeconds: 0,
+        record,
+        mapSummaries: [],
+        sampleCooldown: 0,
+    };
+}
+/** How many powers the player may choose before the first map. */
+export function startingPickCount() {
+    return 1 + (state.upgrades.headStart ?? 0);
+}
+/** Starts a new run on the first map. */
+export function startRun(classId = DEFAULT_CLASS) {
+    setState(createRunState(classId));
+    recalculateTotals();
+    state.hero.health = state.totals.maxHealth;
+    enterStage(0);
+}
+/** Builds a stage and puts the player at its start. Without a route, the current one is kept. */
+export function enterStage(stage, route = state.route) {
+    const isCamp = stage === CAMP_STAGE;
+    state.route = isCamp ? { tile: 'camp' } : route;
+    Object.assign(state, createStageState(stage, state.time, state.level, state.kills));
+    recalculateTotals();
+    state.map = generateMap(isCamp, TILESETS[state.route.tile], stage === LAST_STAGE);
+    placeHeroAtStart(state.hero);
+    if (isCamp) {
+        state.shopOffers = null;
+        state.hasBoughtPower = false;
+    }
+    else {
+        state.visitedTiles.push(state.route.tile);
+        postGateGuards();
+        populateZone(0);
+    }
+    if (stage === 0) {
+        state.startingPicks = startingPickCount();
+    }
+    updatePathfinding();
+    announceStage();
+    updateLoadoutBar();
+    updateProgressBar();
+}
+function placeHeroAtStart(hero) {
+    hero.x = 0;
+    hero.y = 0;
+    hero.previousX = 0;
+    hero.previousY = 0;
+    hero.slowSeconds = 0;
+    hero.dashSeconds = 0;
+    hero.nextFireHitAt = 0;
+    hero.dodgeCooldown = 0;
+    // more than anyone can hold: the first tick lowers it to the player's maximum
+    hero.dodgesReady = Infinity;
+    camera.x = 0;
+    camera.y = 0;
+}
+function postGateGuards() {
+    const mapIndex = currentMapIndex();
+    const guardPlan = GATE_GUARDS[mapIndex];
+    state.map.gates.forEach((gate, gateIndex) => {
+        if (gate.isBossGate) {
+            return;
+        }
+        const [kind, modifierCount] = guardPlan[gateIndex];
+        gate.guards = spawnPack(kind, gate.guardX, gate.guardY, {
+            modifierCount,
+            isAsleep: true,
+            gate,
+            healthLevel: guardHealthLevel(mapIndex, gateIndex, kind),
+        });
+    });
+}
+function announceStage() {
+    const { tile, curse, boon } = state.route;
+    const effects = curse && boon ? `${CURSES[curse].name}, ${BOONS[boon].name.toLowerCase()}` : '';
+    showMessage(TILESETS[tile].name, effects);
+}
+function average(values) {
+    return values.length ? values.reduce((total, value) => total + value, 0) / values.length : 0;
+}
+/** Notes how the current map went, for the result screen. */
+function summarizeMap() {
+    state.mapSummaries.push({
+        pace: measurePace(),
+        name: stageName(state.stage),
+        seconds: state.time - state.stageStartedAt,
+        levelsGained: state.level - state.stageStartLevel,
+        averageGateFight: average(state.gateFightSeconds),
+    });
+}
+/** Called when the player reaches the exit of a stage. */
+export function completeStage() {
+    for (const drop of state.drops) {
+        collectDrop(drop);
+    }
+    recordMap();
+    // a drop can hurt nobody, but a map must never be left without health
+    state.hero.health = Math.max(1, state.hero.health);
+    if (state.stage !== CAMP_STAGE) {
+        summarizeMap();
+    }
+    if (state.stage === LAST_STAGE) {
+        finishRun('won');
+        return;
+    }
+    setTimeout(saveRun, 0);
+    const nextStage = state.stage + 1;
+    if (nextStage === CAMP_STAGE) {
+        enterStage(CAMP_STAGE);
+    }
+    else {
+        openRouteChoice(nextStage);
+    }
+}
+/** Ends the run, banks its gold and shows the result. Only a win keeps all of the gold. */
+export function finishRun(result) {
+    state.isOver = true;
+    const hasWon = result === 'won';
+    const unspentStarterGold = Math.max(0, state.starterGold - state.goldSpent);
+    const earnsGold = state.record.startedFrom !== 'busted';
+    const goldEarned = earnsGold ? state.gold - unspentStarterGold : 0;
+    const goldLost = hasWon ? 0 : Math.ceil(goldEarned / 2);
+    const goldKept = goldEarned - goldLost;
+    if (!hasWon) {
+        recordMap();
+    }
+    bank.gold += goldKept;
+    void saveBank();
+    state.record.goldKept = goldKept;
+    state.record.result = result;
+    if (result === 'died') {
+        state.record.killedBy = state.lastHitBy;
+    }
+    const saving = saveRun();
+    if (hasWon) {
+        sounds.level();
+    }
+    else {
+        summarizeMap();
+    }
+    updateHud();
+    openResultScreen(result, goldKept, goldLost, saving);
+}

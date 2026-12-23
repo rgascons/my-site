@@ -1,0 +1,911 @@
+/* Styles for the page around the game. The game itself is drawn on a canvas by src/draw/. */
+
+/* ---------- Colors ---------- */
+
+:root {
+  color-scheme: dark;
+  --bg: #0f2a2a;
+  --ink: #f3ead8;
+  --dim: #a9bdb4;
+  --panel: #163736;
+  --line: #3b6460;
+  --blue: #5aa9ff;
+  --yellow: #ffd23f;
+  --hot: #ff6b4a;
+  --xp: #7be0a3;
+}
+
+/* ---------- The page ---------- */
+
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    500 16px/1.4 'Alegreya Sans',
+    system-ui,
+    sans-serif;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* until the fonts are there; see src/ui/fonts.ts */
+.is-loading > * {
+  visibility: hidden;
+}
+
+canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ---------- Always on screen: XP, health, progress, time ---------- */
+
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+}
+
+#xp-bar {
+  height: 8px;
+  background: #0a1d1d;
+}
+
+#xp-bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--xp);
+}
+
+#top-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 210px) minmax(0, 1fr) auto;
+  gap: 16px;
+  padding: 10px 16px;
+  align-items: start;
+}
+
+.health-bar {
+  height: 20px;
+  background: #0a1d1d;
+  border-radius: 4px;
+  overflow: hidden;
+  position: relative;
+}
+
+.health-bar i {
+  display: block;
+  height: 100%;
+  background: var(--hot);
+}
+
+.health-bar b {
+  position: absolute;
+  inset: 0;
+  text-align: center;
+  font-size: 14px;
+  line-height: 20px;
+  text-shadow: 0 1px 2px #000;
+}
+
+#stage-info {
+  line-height: 1.25;
+  font-weight: 800;
+  font-size: 15px;
+  margin-top: 2px;
+  text-shadow: 0 1px 3px #000;
+}
+
+#progress-bar {
+  height: 20px;
+  position: relative;
+  max-width: 420px;
+  width: 100%;
+  justify-self: center;
+}
+
+#progress-bar::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 9px;
+  height: 3px;
+  background: #f3ead855;
+  border-radius: 2px;
+}
+
+#progress-bar span {
+  position: absolute;
+  top: 3px;
+  width: 5px;
+  height: 15px;
+  margin-left: -2px;
+  background: var(--yellow);
+  border-radius: 1px;
+}
+
+#progress-bar span.open {
+  background: #f3ead866;
+}
+
+#progress-bar .boss {
+  background: var(--hot);
+  width: 13px;
+  height: 13px;
+  top: 4px;
+  margin-left: -2px;
+  transform: rotate(45deg);
+}
+
+#progress-bar em {
+  position: absolute;
+  top: 4px;
+  width: 13px;
+  height: 13px;
+  margin-left: -6px;
+  border-radius: 50%;
+  background: var(--hot);
+  border: 2px solid var(--ink);
+}
+
+#run-info {
+  text-align: right;
+  font-weight: 700;
+  text-shadow: 0 1px 3px #000;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+#run-info .gold {
+  color: var(--yellow);
+}
+
+#top-right {
+  text-align: right;
+}
+
+#pause-button {
+  pointer-events: auto;
+  min-height: 44px;
+  padding: 0 0 0 24px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 700 15px/1 inherit;
+  font-family: inherit;
+  text-shadow: 0 1px 3px #000;
+}
+
+#pause-button:focus-visible {
+  outline: 2px solid var(--ink);
+}
+
+/* ---------- The boss's health ---------- */
+
+#boss-bar {
+  width: min(520px, calc(100% - 32px));
+  margin: 4px auto 0;
+  text-align: center;
+}
+
+#boss-bar b {
+  font:
+    600 24px/1.1 'Grenze Gotisch',
+    serif;
+  text-shadow: 0 2px 5px #000;
+}
+
+#boss-bar div {
+  height: 14px;
+  margin-top: 3px;
+  background: #0a1d1d;
+  border-radius: 4px;
+  overflow: hidden;
+  position: relative;
+}
+
+#boss-bar i {
+  display: block;
+  height: 100%;
+  background: #e2502f;
+}
+
+#boss-bar div::before,
+#boss-bar div::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  left: 33.33%;
+  background: #0a1d1d;
+}
+
+#boss-bar div::after {
+  left: 66.66%;
+}
+
+/* ---------- Messages ---------- */
+
+#message {
+  margin: 8px auto;
+  font:
+    600 28px/1.1 'Grenze Gotisch',
+    serif;
+  text-shadow: 0 2px 6px #000;
+  opacity: 0;
+  transition: opacity 0.3s;
+  text-align: center;
+  padding: 0 16px;
+}
+
+#message span {
+  display: block;
+  font:
+    700 18px/1.3 'Alegreya Sans',
+    sans-serif;
+  color: var(--yellow);
+  margin-top: 4px;
+}
+
+/* ---------- The dodge button, for touch screens ---------- */
+
+#dodge-button {
+  display: none;
+  position: absolute;
+  right: 18px;
+  bottom: 84px;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  border: 3px solid var(--ink);
+  background: #0a1d1da0;
+  color: var(--ink);
+  font:
+    800 17px/1 'Alegreya Sans',
+    sans-serif;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+@media (pointer: coarse) {
+  #dodge-button {
+    display: block;
+  }
+}
+
+/* ---------- Powers and items at the bottom ---------- */
+
+#loadout-bar {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 12px 16px;
+  justify-content: center;
+}
+
+#loadout-bar div {
+  display: flex;
+  gap: 5px;
+}
+
+.icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
+  background: #0a1d1dd0;
+  display: grid;
+  place-items: center;
+  position: relative;
+  border: 2px solid #0000;
+}
+
+.icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.icon small {
+  position: absolute;
+  right: 2px;
+  bottom: -2px;
+  font-size: 13px;
+  font-weight: 800;
+  text-shadow:
+    0 0 3px #000,
+    0 0 3px #000;
+}
+
+.icon.empty {
+  opacity: 0.45;
+}
+
+.icon.blue {
+  border-color: var(--blue);
+}
+
+.icon.yellow {
+  border-color: var(--yellow);
+}
+
+.icon.evolved {
+  border-color: var(--yellow);
+  box-shadow: 0 0 10px #ffd23f99;
+  background: #3a2c08;
+}
+
+/* ---------- Dialogs ---------- */
+
+#dialog {
+  position: fixed;
+  inset: 0;
+  display: none;
+  place-items: center;
+  background: #061414d9;
+  padding: 16px;
+  overflow: auto;
+}
+
+#dialog.is-open {
+  display: grid;
+}
+
+.dialog-box {
+  width: min(760px, 100%);
+  text-align: center;
+}
+
+h1,
+h2 {
+  font:
+    600 clamp(40px, 8vw, 64px)/1.02 'Grenze Gotisch',
+    serif;
+  margin: 0 0 8px;
+}
+
+h2 {
+  font-size: 40px;
+}
+
+.dialog-box p {
+  margin: 0 auto 16px;
+  max-width: 54ch;
+  color: var(--dim);
+}
+
+.dialog-box p b {
+  color: var(--ink);
+}
+
+.button {
+  font:
+    800 18px/1 'Alegreya Sans',
+    sans-serif;
+  min-height: 48px;
+  padding: 0 26px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--hot);
+  color: #240a04;
+  margin: 4px;
+  cursor: pointer;
+}
+
+.button.secondary {
+  background: var(--line);
+  color: var(--ink);
+}
+
+.button:focus-visible {
+  outline: 3px solid var(--ink);
+}
+
+h3 {
+  font-size: 17px;
+  margin: 14px 0 4px;
+}
+
+.gold,
+.cost {
+  color: var(--yellow);
+}
+
+.dialog-box p b.gold {
+  color: var(--yellow);
+}
+
+.cost {
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.button-row .button {
+  font-size: 16px;
+  padding: 0 16px;
+}
+
+#dialog .dialog-box {
+  margin: auto;
+}
+
+.curse b,
+.curse-text {
+  color: #ff9a7e !important;
+}
+
+.boon b,
+.boon-text {
+  color: var(--xp) !important;
+}
+
+/* ---------- Cards ---------- */
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+  text-align: left;
+}
+
+.card {
+  background: var(--panel);
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  padding: 14px;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  position: relative;
+  width: 100%;
+}
+
+button.card:hover,
+button.card:focus-visible {
+  border-color: var(--ink);
+  outline: 0;
+  background: #1d4543;
+}
+
+.card svg {
+  width: 36px;
+  height: 36px;
+  position: absolute;
+  right: 12px;
+  top: 12px;
+}
+
+.card strong,
+.card > span:first-of-type {
+  padding-right: 44px;
+}
+
+.card strong {
+  display: block;
+  font-size: 20px;
+  line-height: 1.15;
+}
+
+.card span {
+  color: var(--dim);
+  display: block;
+}
+
+.card.blue {
+  border-color: var(--blue);
+}
+
+.card.yellow {
+  border-color: var(--yellow);
+}
+
+.card.blue strong {
+  color: var(--blue);
+}
+
+.card.yellow strong {
+  color: var(--yellow);
+}
+
+.stat-cards .card {
+  text-align: center;
+  align-items: center;
+}
+
+.stat-cards .card strong {
+  padding: 0;
+  font-size: 24px;
+}
+
+.stat-cards .card > span:first-of-type {
+  padding: 0;
+}
+
+.card.heal {
+  border-color: var(--hot);
+  margin-bottom: 14px;
+  text-align: center;
+  align-items: center;
+}
+
+.card.heal strong {
+  color: var(--hot);
+  padding: 0;
+}
+
+.card.heal > span:first-of-type {
+  padding: 0;
+}
+
+.single-card {
+  grid-template-columns: minmax(0, 320px);
+  justify-content: center;
+}
+
+.route > i {
+  display: block;
+  height: 74px;
+  margin: -14px -14px 12px;
+  border-bottom: 8px solid;
+  border-radius: 6px 6px 0 0;
+}
+
+.class > i {
+  display: block;
+  height: 128px;
+  margin: -14px -14px 12px;
+  border-radius: 6px 6px 0 0;
+  background: no-repeat center -174px / 260px #0d2a2a;
+}
+
+.card .starting-power {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-weight: 800;
+}
+
+.card .starting-power svg {
+  position: static;
+  width: 26px;
+  height: 26px;
+}
+
+.card.class strong,
+.card.class > span:first-of-type {
+  padding-right: 0;
+}
+
+.card.route strong,
+.card.route > span:first-of-type {
+  padding-right: 0;
+}
+
+.curse,
+.boon {
+  margin-top: 10px;
+}
+
+.card .hint {
+  display: block;
+  margin-top: 8px;
+  color: var(--yellow);
+  font-style: normal;
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+.card.evolution {
+  border-color: var(--yellow);
+  background: #3a2c08;
+  box-shadow: 0 0 22px #ffd23f55;
+}
+
+.card.evolution strong {
+  color: var(--yellow);
+}
+
+.card.evolution span {
+  color: var(--ink);
+}
+
+button.card.evolution:hover,
+button.card.evolution:focus-visible {
+  border-color: var(--ink);
+  background: #4d3b0c;
+}
+
+/* ---------- The upgrade screen ---------- */
+
+.dialog-box:has(.upgrade-cards, .class-cards) {
+  width: min(980px, 100%);
+}
+
+.upgrade-cards {
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+}
+
+/* only a dark shape until it is unlocked */
+.card.class.is-locked > i {
+  filter: brightness(0.35);
+}
+
+/* four in a row, or two by two, but never three and a leftover */
+.class-cards {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 860px) {
+  .class-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.upgrade-cards .card strong {
+  padding: 0;
+}
+
+.pips {
+  display: flex !important;
+  gap: 5px;
+  margin: 10px 0 0;
+}
+
+.pips i {
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--yellow);
+  border-radius: 3px;
+}
+
+.pips .full {
+  background: var(--yellow);
+}
+
+/* ---------- The result screen ---------- */
+
+.table-wrapper {
+  overflow-x: auto;
+}
+
+.dialog-box:has(.table-wrapper) {
+  width: min(860px, 100%);
+}
+
+table {
+  margin: 16px auto;
+  border-collapse: collapse;
+  font-size: 17px;
+}
+
+td,
+th {
+  padding: 5px 13px;
+  border-bottom: 1px solid var(--line);
+}
+
+tbody th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--dim);
+}
+
+td {
+  font-weight: 800;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 20px 0;
+}
+
+dt {
+  color: var(--dim);
+}
+
+dd {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+/* ---------- Stats, on the pause screen ---------- */
+
+.dialog-box:has(.stat-totals) {
+  width: min(980px, 100%);
+}
+
+.stat-totals {
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.stat-totals > div {
+  padding: 8px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  opacity: 0.55;
+}
+
+.stat-totals > .is-raised {
+  background: var(--panel);
+  opacity: 1;
+}
+
+.stat-totals dt {
+  line-height: 1.2;
+}
+
+.stat-totals dd {
+  font-size: 22px;
+}
+
+.stat-totals .is-raised dd {
+  color: var(--xp);
+}
+
+.stat-totals .stat-name,
+.stat-totals .is-raised .stat-name {
+  color: var(--dim);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* ---------- Small screens ---------- */
+
+@media (max-width: 560px) {
+  #top-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  #progress-bar {
+    grid-row: 2;
+    grid-column: 1/3;
+  }
+  .icon {
+    width: 33px;
+    height: 33px;
+  }
+  .cards {
+    gap: 8px;
+    margin: 10px 0;
+  }
+  .card {
+    padding: 10px;
+  }
+  h2 {
+    font-size: 32px;
+  }
+}
+
+/* ---------- Recipes, on the pause screen ---------- */
+
+.recipes {
+  margin: 8px 0 16px;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.recipe {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1.8fr);
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.recipe:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.recipe strong,
+.recipe span {
+  display: block;
+  line-height: 1.2;
+}
+
+.recipe span {
+  color: var(--dim);
+  font-size: 15px;
+}
+
+.ingredient {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0.55;
+}
+
+.ingredient.is-ready {
+  opacity: 1;
+}
+
+.ingredient.is-ready span {
+  color: var(--xp);
+}
+
+.ingredient svg {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+.recipe .sign {
+  color: var(--dim);
+}
+
+.recipe .result strong {
+  color: var(--yellow);
+}
+
+.recipe.is-evolved {
+  background: #3a2c08;
+}
+
+@media (max-width: 640px) {
+  .recipe {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+
+  .recipe .sign:nth-of-type(2) {
+    display: none;
+  }
+
+  .recipe .result {
+    grid-column: 1 / -1;
+  }
+}
+
+.card.reward {
+  margin: 0 auto 16px;
+  max-width: 520px;
+}
+
+.card.reward strong {
+  padding: 0;
+}

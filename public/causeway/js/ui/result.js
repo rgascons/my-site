@@ -1,0 +1,136 @@
+import { getElement } from "../core/dom.js";
+import { isPracticeEnabled } from "../core/flags.js";
+import { formatTime } from "../core/utils.js";
+import { BOSS } from "../data/boss.js";
+import { EVOLUTION_RANK } from "../data/evolutions.js";
+import { CAMP_STAGE, MAP_COUNT, stageName } from "../data/acts.js";
+import { bossHealthShare, isBossFightActive } from "../enemies/boss.js";
+import { areEvolutionsUnlocked } from "../game/evolutions.js";
+import { state } from "../game/state.js";
+import { bank } from "../save/bank.js";
+import { store } from "../save/store.js";
+import { openNewRun } from "./classes.js";
+import { openDialog } from "./dialog.js";
+import { buttonHtml, joinHtml } from "./html.js";
+import { openUpgradeScreen } from "./upgrades.js";
+const TITLES = {
+    won: 'You beat the act',
+    died: 'You fell',
+    quit: 'Run ended',
+};
+/** The rows of the table that compares the maps of this run, for tuning. */
+const MAP_ROWS = [
+    ['Time', (map) => formatTime(map.seconds)],
+    ['Levels gained', (map) => map.levelsGained],
+    ['Average gate fight', (map) => describeGateFight(map.averageGateFight)],
+    ['Kills per second', (map) => map.pace.killsPerSecond],
+    ['Quiet time', (map) => `${map.pace.quietPercent}%`],
+    ['Longest wait for a reward', (map) => `${map.pace.longestRewardGap} s`],
+];
+function describeGateFight(seconds) {
+    return seconds ? `${Math.round(seconds)} s` : 'none won';
+}
+/** One sentence about how far the run got. */
+function describeEnding(result) {
+    if (result === 'won') {
+        const { startedAt, endedAt } = state.bossFight;
+        return `${BOSS.name} fell in ${formatTime(endedAt - startedAt)}.`;
+    }
+    if (isBossFightActive()) {
+        return `${BOSS.name} had ${Math.ceil(bossHealthShare() * 100)}% of his health left.`;
+    }
+    if (state.stage === CAMP_STAGE) {
+        return 'You stopped at the camp.';
+    }
+    const percent = Math.round(state.bestProgress * 100);
+    const map = stageName(state.stage).toLowerCase();
+    return `You got ${percent}% of the way across ${map} of ${MAP_COUNT}.`;
+}
+function mapTableHtml() {
+    const maps = state.mapSummaries;
+    return `
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr><th></th>${joinHtml(maps, (map) => `<th>${map.name}</th>`)}</tr>
+        </thead>
+        <tbody>
+          ${joinHtml(MAP_ROWS, ([label, value]) => `<tr><th>${label}</th>${joinHtml(maps, (map) => `<td>${value(map)}</td>`)}</tr>`)}
+        </tbody>
+      </table>
+    </div>`;
+}
+function factsHtml(goldKept) {
+    const facts = [
+        ['Final level', state.level],
+        ['Kills', state.kills],
+        ['Elites killed', state.eliteKills],
+        ['Gold spent', state.goldSpent],
+        ['Gold banked', goldKept],
+        ['Total time', formatTime(state.time)],
+    ];
+    return `<dl>${joinHtml(facts, ([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`)}</dl>`;
+}
+/** What the player unlocked with this run, or why a win in practice unlocked nothing. */
+function rewardHtml(result) {
+    const isPracticeWin = result === 'won' && state.record.startedFrom !== 'start';
+    if (isPracticeWin && !areEvolutionsUnlocked()) {
+        return `<p>Practice does not unlock anything. Defeat ${BOSS.nameInText} in a full run, and your
+      powers can evolve.</p>`;
+    }
+    if (!state.isFirstActWin) {
+        return '';
+    }
+    return `
+    <div class="card evolution reward">
+      <strong>New: your powers can evolve</strong>
+      <div>
+        Bring a power to rank ${EVOLUTION_RANK} and own its partner, and it can become something
+        greater. Pause during a run to see the recipes.
+      </div>
+    </div>`;
+}
+function goldHtml(result, goldKept, goldLost) {
+    const { startedFrom } = state.record;
+    if (startedFrom === 'busted') {
+        return 'A busted build earns no gold.';
+    }
+    const rest = result === 'won' ? ', all of it' : `, ${goldLost} lost`;
+    const notes = [
+        state.starterGold ? 'Leftover starter gold from practice does not count.' : '',
+        startedFrom === 'boss' ? 'The boss drops a quarter of his usual gold in practice.' : '',
+    ];
+    return `<b class="gold">${goldKept} gold banked</b>${rest}.
+    You now have ${bank.gold} to spend. ${notes.join(' ')}`;
+}
+/** Numbers for tuning the game, which would only be in the way after an ordinary run. */
+function tuningHtml() {
+    const saveStatus = store
+        ? 'Saving this run...'
+        : 'This run was not recorded. Runs are only saved when you play with npm start.';
+    return `${mapTableHtml()}<p id="save-status">${saveStatus}</p>`;
+}
+/** Shows how the run went. `saving` is the last save of its log, which may still be running. */
+export function openResultScreen(result, goldKept, goldLost, saving) {
+    const showsTuning = isPracticeEnabled();
+    openDialog(`<h1>${TITLES[result]}</h1>
+    <p>${describeEnding(result)} ${goldHtml(result, goldKept, goldLost)}</p>
+    ${rewardHtml(result)}
+    ${factsHtml(goldKept)}
+    ${showsTuning ? tuningHtml() : ''}
+    ${buttonHtml('u', 'Spend gold (U)')}
+    ${buttonHtml('r', 'New run (R)', { isSecondary: true })}`, { u: openUpgradeScreen, g: openUpgradeScreen, r: openNewRun });
+    if (store && showsTuning) {
+        void showSaveResult(saving);
+    }
+}
+async function showSaveResult(saving) {
+    const hasSaved = await saving;
+    const status = getElement('#save-status');
+    // the player may have moved on to another screen by now
+    if (status) {
+        status.textContent = hasSaved
+            ? 'This run was recorded for tuning.'
+            : 'This run could not be saved.';
+    }
+}

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import Head from 'next/head';
 import styles from '../styles/Index.module.css';
 import { Header } from './header';
@@ -9,6 +10,13 @@ interface EmbedPageProps {
 }
 
 export const EmbedPage = ({ name, description, src }: EmbedPageProps) => {
+  const frame = useRef<HTMLIFrameElement>(null);
+
+  // Lets the app receive key presses without a click first. The load event can
+  // fire before React attaches onLoad, so focus on mount as well.
+  const focusFrame = () => frame.current?.focus();
+  useEffect(focusFrame, []);
+
   return (
     <div className={styles.embedPage}>
       <Head>
@@ -18,7 +26,13 @@ export const EmbedPage = ({ name, description, src }: EmbedPageProps) => {
       </Head>
 
       <Header compact />
-      <iframe src={src} title={name} className={styles.embedFrame} />
+      <iframe
+        ref={frame}
+        src={src}
+        title={name}
+        className={styles.embedFrame}
+        onLoad={focusFrame}
+      />
     </div>
   );
 };

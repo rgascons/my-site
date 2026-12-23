@@ -1,0 +1,113 @@
+import { hypot } from "../core/utils.js";
+import { damageEnemy, damageHero } from "./combat.js";
+import { emitParticles } from "./effects.js";
+import { leaveCometTrail } from "./evolutions.js";
+import { BOLT_SPEED } from "./powers.js";
+import { state } from "./state.js";
+const SHOT_RADIUS = 11;
+const ORB_COLOR = '#ff7ad9';
+/** The angles, in radians, at which a forking bolt splits. */
+const FORK_ANGLES = [-0.5, 0.5];
+/** Moves the player's shots and lets them hit. */
+export function updateShots(deltaSeconds) {
+    // forking adds shots while this runs; they move for the first time in the same tick
+    for (const shot of state.shots) {
+        shot.secondsLeft -= deltaSeconds;
+        shot.x += shot.velocityX * deltaSeconds;
+        shot.y += shot.velocityY * deltaSeconds;
+        leaveCometTrail(shot, deltaSeconds);
+        hitEnemies(shot);
+    }
+    state.shots = state.shots.filter((shot) => shot.secondsLeft > 0);
+}
+function hitEnemies(shot) {
+    for (const enemy of state.enemies) {
+        if (!isHitting(shot, enemy)) {
+            continue;
+        }
+        shot.alreadyHit.add(enemy);
+        damageEnemy(enemy, shot.damage, {
+            source: shot.source ?? 'bolt',
+            knockbackX: shot.velocityX * 0.22,
+            knockbackY: shot.velocityY * 0.22,
+        });
+        forkShot(shot);
+        if (shot.pierceLeft <= 0) {
+            shot.secondsLeft = 0;
+            return;
+        }
+        shot.pierceLeft--;
+    }
+}
+function isHitting(shot, enemy) {
+    const isTouching = hypot(enemy.x - shot.x, enemy.y - shot.y) < enemy.radius + SHOT_RADIUS;
+    return isTouching && !enemy.isDead && !shot.alreadyHit.has(enemy);
+}
+/** Forking items split a bolt in two, the first time it hits. */
+function forkShot(shot) {
+    if (!shot.forkDamage) {
+        return;
+    }
+    const damage = shot.damage * shot.forkDamage;
+    const angle = Math.atan2(shot.velocityY, shot.velocityX);
+    shot.forkDamage = 0;
+    for (const turn of FORK_ANGLES) {
+        state.shots.push({
+            x: shot.x,
+            y: shot.y,
+            velocityX: Math.cos(angle + turn) * BOLT_SPEED,
+            velocityY: Math.sin(angle + turn) * BOLT_SPEED,
+            secondsLeft: 0.45,
+            damage,
+            pierceLeft: 0,
+            alreadyHit: new Set(shot.alreadyHit),
+        });
+    }
+}
+/** Moves the orbs thrown at the player and lets them hit. */
+export function updateOrbs(deltaSeconds) {
+    for (const orb of state.orbs) {
+        orb.secondsLeft -= deltaSeconds;
+        orb.x += orb.velocityX * deltaSeconds;
+        orb.y += orb.velocityY * deltaSeconds;
+        if (isBlocked(orb)) {
+            burstOrb(orb, 4);
+        }
+        else {
+            hitHero(orb);
+        }
+        if (state.isOver) {
+            return;
+        }
+    }
+    state.orbs = state.orbs.filter((orb) => orb.secondsLeft > 0);
+}
+/** Obstacles and closed gates stop orbs. */
+function isBlocked(orb) {
+    const isInObstacle = state.map.obstacles.some((obstacle) => hypot(obstacle.x - orb.x, obstacle.y - orb.y) < obstacle.radius + 5);
+    return (isInObstacle ||
+        state.map.gates.some((gate) => {
+            const dx = orb.x - gate.x;
+            const dy = orb.y - gate.y;
+            const along = Math.abs(dx * gate.directionX + dy * gate.directionY);
+            const across = Math.abs(dx * gate.normalX + dy * gate.normalY);
+            return !gate.isOpen && along < 16 && across < gate.halfWidth;
+        }));
+}
+function hitHero(orb) {
+    const { hero } = state;
+    const isDodging = hero.dashSeconds > 0;
+    const isTouching = hypot(hero.x - orb.x, hero.y - orb.y) < 21;
+    if (!isTouching || (isDodging && hero.hasDodgedHit)) {
+        return;
+    }
+    const hasHurt = damageHero(orb.damage, orb.name ?? 'acolyte orb', orb.shooter);
+    // an orb passes through a dodging player, and is spent on anyone else
+    if (hasHurt || !isDodging) {
+        burstOrb(orb, 6);
+    }
+}
+function burstOrb(orb, particleCount) {
+    orb.secondsLeft = 0;
+    emitParticles(orb.x, orb.y, ORB_COLOR, particleCount);
+}

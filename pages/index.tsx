@@ -20,6 +20,12 @@ const projects: Project[] = [
     repo: 'https://github.com/rgascons/rauxa',
   },
   {
+    name: 'Causeway',
+    description: 'Isometric horde roguelite set across four ruined maps. Written in TypeScript and drawn on a plain canvas.',
+    repo: 'https://github.com/rgascons/causeway',
+    demo: { href: '/play-causeway', label: 'Play' },
+  },
+  {
     name: 'Galore',
     description: 'Horde survival game with some roguelite elements. Based on Phaser, with a thin React layer on top.',
     repo: 'https://github.com/rgascons/galore',
