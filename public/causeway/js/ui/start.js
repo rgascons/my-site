@@ -1,24 +1,34 @@
 import { isPracticeEnabled } from "../core/flags.js";
 import { keysOf } from "../core/utils.js";
-import { CAMP_STAGE, MAP_COUNT } from "../data/acts.js";
-import { BOSS } from "../data/boss.js";
+import { BELLRINGER } from "../data/boss.js";
 import { areEvolutionsUnlocked } from "../game/evolutions.js";
 import { createBustedBuild, createSampleBuild, startPractice } from "../game/practice.js";
 import { state } from "../game/state.js";
 import { bank } from "../save/bank.js";
-import { openClassChoice, openNewRun } from "./classes.js";
+import { keepsRunLogs, store } from "../save/store.js";
+import { openNewRun } from "./acts.js";
+import { openClassChoice } from "./classes.js";
 import { openDialog } from "./dialog.js";
 import { buttonHtml } from "./html.js";
 import { bankStatusText, openUpgradeScreen } from "./upgrades.js";
+/** Where the player's progress goes, which is not the same on a website as on this computer. */
+function savingHtml() {
+    if (!store) {
+        return '';
+    }
+    return keepsRunLogs()
+        ? 'Your progress and a log of each run are saved on this computer.'
+        : 'Your progress is saved in this browser.';
+}
 /** How to play. What evolving means is only explained once it is unlocked. */
 function introductionHtml() {
     const evolutionText = areEvolutionsUnlocked()
         ? 'A power at rank 5 can evolve if you also own its partner: pause to see the recipes.'
-        : `Defeat ${BOSS.nameInText} to learn how powers evolve.`;
+        : `Defeat ${BELLRINGER.nameInText} to learn how powers evolve.`;
     return `
   <p>
-    Cross ${MAP_COUNT} maps, each harder than the last, with a camp after map ${CAMP_STAGE} and a
-    boss at the end.
+    Cross the maps of an act, each harder than the last, with a camp on the way and a boss at the
+    end.
     Attacks fire on their own, so your job is where to stand and when to move. Between maps you
     choose the way on: a place, a curse and a boon. ${evolutionText}
   </p>
@@ -28,21 +38,25 @@ function introductionHtml() {
   </p>
   <p>
     Kill the elites at a gate to open it and gain a level. Stand on a shrine to call an elite that
-    carries double gold. Gold you bring back buys permanent upgrades and unlocks classes. Dying costs half of it. Your
-    runs are recorded privately for tuning.
+    carries double gold. Gold you bring back buys permanent upgrades and unlocks classes. Dying costs half of it.
+    ${savingHtml()}
   </p>`;
 }
 const PRACTICE_ACTIONS = {
     c: () => openClassChoice((id) => startPractice(createSampleBuild(false, id))),
     b: () => openClassChoice((id) => startPractice(createSampleBuild(true, id), true)),
+    f: () => openClassChoice((id) => startPractice(createSampleBuild(true, id), true, 2)),
     x: () => openClassChoice((id) => startPractice(createBustedBuild(id), true)),
+    z: () => openClassChoice((id) => startPractice(createBustedBuild(id), true, 2)),
 };
 function practiceButtonsHtml() {
     return `
     <h3>Practice</h3>
     ${buttonHtml('c', 'Start at the camp (C)', { isSecondary: true })}
-    ${buttonHtml('b', 'Fight the boss (B)', { isSecondary: true })}
-    ${buttonHtml('x', 'Fight him with a busted build (X)', { isSecondary: true })}`;
+    ${buttonHtml('b', 'Fight the Bellringer (B)', { isSecondary: true })}
+    ${buttonHtml('f', 'Fight the Foreman (F)', { isSecondary: true })}
+    ${buttonHtml('x', 'Bellringer, busted build (X)', { isSecondary: true })}
+    ${buttonHtml('z', 'Foreman, busted build (Z)', { isSecondary: true })}`;
 }
 /** The first screen: how to play, and where to begin. */
 export function openStartScreen() {

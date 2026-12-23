@@ -21,7 +21,7 @@ const projects: Project[] = [
   },
   {
     name: 'Causeway',
-    description: 'Isometric horde roguelite set across four ruined maps. Written in TypeScript and drawn on a plain canvas.',
+    description: 'Isometric horde roguelite set across ruined maps. Written in TypeScript and drawn on a plain canvas.',
     repo: 'https://github.com/rgascons/causeway',
     demo: { href: '/play-causeway', label: 'Play' },
   },

@@ -1,25 +1,34 @@
 import { context } from "../core/dom.js";
-import { clamp, TAU } from "../core/utils.js";
+import { clamp, ISO_SCALE_X, ISO_SCALE_Y, TAU } from "../core/utils.js";
 import { TILESETS } from "../data/tiles.js";
-import { state } from "../game/state.js";
+import { isLitLamp } from "../enemies/lamplight.js";
+import { currentBoss, state } from "../game/state.js";
 import { drawPrism } from "./blocks.js";
-import { drawAt, fillPolygon } from "./shapes.js";
-import { drawSprite, getSprite, MONSTER_COLORS } from "./sprites.js";
+import { drawAt, fillCircle, fillPolygon, strokeLine } from "./shapes.js";
+import { BOSS_COLORS, drawSprite, getSprite, MONSTER_COLORS } from "./sprites.js";
 import { isOnScreen, toScreen, zoom } from "./view.js";
 const HERO_SCALE = 1.12;
 const FROST_COLOR = '#9be8ff';
 /** A gate is drawn as a row of this many posts on each side of its middle post. */
 const POSTS_PER_SIDE = 5;
+/** How much lower the Foreman stands while he is stuck in a hole. */
+const DEPTH_IN_HOLE = 62;
 // ---------- monsters ----------
 function monsterColor(enemy) {
     if (enemy.elite) {
         return enemy.elite === 'blue' ? '#2f7fe6' : '#efb810';
+    }
+    if (enemy.isBoss) {
+        return BOSS_COLORS[currentBoss().sprite];
     }
     return enemy.isDrowned ? '#5c9a92' : MONSTER_COLORS[enemy.kind];
 }
 /** Its height above the ground: along its jump, or bobbing as it walks. */
 function monsterHeight(enemy) {
     const { leap } = enemy;
+    if (enemy.isBoss && state.bossFight?.trap) {
+        return -DEPTH_IN_HOLE;
+    }
     if (leap) {
         const { airSeconds, height } = leap.type;
         const isInAir = leap.phase === 'air';
@@ -34,9 +43,80 @@ function monsterStretch(enemy) {
     }
     return enemy.stunSeconds > 0 ? 0.82 : 1;
 }
+/** A digger under the ground: a mound that trembles just before the burst. */
+function drawMound(enemy, now) {
+    const tremble = enemy.leap ? Math.sin(now / 18) * 3 : 0;
+    drawSprite(getSprite('mound'), enemy.x + tremble, enemy.y - tremble, { scale: enemy.scale });
+}
+/** A steel plate that stands on the side its bearer holds it. It cracks as it wears down. */
+function drawShield(enemy, { angle, strength }) {
+    const reach = enemy.radius + 7;
+    const halfWidth = 23 * enemy.scale;
+    const centerX = enemy.x + Math.cos(angle) * reach;
+    const centerY = enemy.y + Math.sin(angle) * reach;
+    const sideX = -Math.sin(angle) * halfWidth;
+    const sideY = Math.cos(angle) * halfWidth;
+    const cornerAt = (side, height) => toScreen(centerX + sideX * side, centerY + sideY * side, height * enemy.scale);
+    const outline = [cornerAt(-1.1, 2), cornerAt(1.1, 2), cornerAt(1.1, 43), cornerAt(-1.1, 43)];
+    fillPolygon(outline, '#2b2f36');
+    const plate = [cornerAt(-1, 5), cornerAt(1, 5), cornerAt(1, 40), cornerAt(-1, 40)];
+    fillPolygon(plate, enemy.flashSeconds > 0 ? '#fff' : '#b4bcc6');
+    fillPolygon([cornerAt(-1, 20), cornerAt(1, 20), cornerAt(1, 25), cornerAt(-1, 25)], '#7a828d');
+    if (strength < 0.65) {
+        strokeLine(cornerAt(-0.5, 40), cornerAt(0.1, 18), '#2b2f36', 2.5 * zoom);
+    }
+    if (strength < 0.35) {
+        strokeLine(cornerAt(0.8, 34), cornerAt(-0.3, 5), '#2b2f36', 2.5 * zoom);
+    }
+}
+/** Draws something so that the near edge of a hole hides what is below it. */
+function drawInHole({ x, y, radius }, draw) {
+    const [screenX, screenY] = toScreen(x, y);
+    const width = radius * Math.SQRT2 * ISO_SCALE_X * zoom;
+    const height = radius * Math.SQRT2 * ISO_SCALE_Y * zoom;
+    context.save();
+    context.beginPath();
+    context.ellipse(screenX, screenY, width, height, 0, 0, Math.PI);
+    context.lineTo(screenX - width * 3, screenY);
+    context.lineTo(screenX - width * 3, screenY - 600 * zoom);
+    context.lineTo(screenX + width * 3, screenY - 600 * zoom);
+    context.lineTo(screenX + width * 3, screenY);
+    context.closePath();
+    context.clip();
+    draw();
+    context.restore();
+}
 function drawMonster(enemy, now) {
+    if (enemy.isBuried) {
+        drawMound(enemy, now);
+        return;
+    }
+    const { shield } = enemy;
+    // things with a larger x + y are closer to the viewer
+    const isShieldInFront = shield && Math.cos(shield.angle) + Math.sin(shield.angle) > 0;
+    if (shield && !isShieldInFront) {
+        drawShield(enemy, shield);
+    }
+    const trap = enemy.isBoss ? state.bossFight?.trap : null;
+    if (trap) {
+        drawInHole(trap, () => drawMonsterBody(enemy, now));
+    }
+    else {
+        drawMonsterBody(enemy, now);
+    }
+    if (shield && isShieldInFront) {
+        drawShield(enemy, shield);
+    }
+}
+function spriteKindOf(enemy) {
+    if (enemy.isBoss) {
+        return currentBoss().sprite;
+    }
+    return enemy.isIronclad ? 'ironclad' : enemy.kind;
+}
+function drawMonsterBody(enemy, now) {
     const { hero } = state;
-    const sprite = getSprite(enemy.kind, {
+    const sprite = getSprite(spriteKindOf(enemy), {
         color: monsterColor(enemy),
         isWhite: enemy.flashSeconds > 0,
         hasCrown: enemy.elite !== undefined,
@@ -49,6 +129,9 @@ function drawMonster(enemy, now) {
         isFlipped,
         stretch: monsterStretch(enemy),
     });
+    if (enemy.isBoss && isLitLamp(enemy)) {
+        drawBossLamp(enemy, now);
+    }
     if (enemy.frozenUntil > state.time) {
         context.globalAlpha = 0.6;
         const ice = getSprite('crystal', { color: FROST_COLOR });
@@ -61,6 +144,14 @@ function drawMonster(enemy, now) {
     if (enemy.slowSeconds > 0 || enemy.burnSeconds > 0) {
         drawTint(enemy, enemy.burnSeconds > 0 ? '#ff7a3d' : FROST_COLOR);
     }
+}
+/** The glow of the lamp on the Foreman's back. Without it, the lamp is dark. */
+function drawBossLamp(boss, now) {
+    const [x, y] = toScreen(boss.x, boss.y, monsterHeight(boss) + 110 * boss.scale);
+    const flicker = 1 + Math.sin(now / 90) * 0.06;
+    fillCircle(x, y, 34 * zoom * flicker, '#ffd23f44');
+    fillCircle(x, y, 20 * zoom * flicker, '#ffe28a99');
+    fillCircle(x, y, 10 * zoom, '#fff6d8');
 }
 function drawStunStars(enemy, now) {
     let height = enemy.kind === 'brute' ? 58 : 34;
@@ -136,6 +227,9 @@ function drawScythe([x, y, angle]) {
 }
 // ---------- the map ----------
 function drawObstacle(obstacle) {
+    if (obstacle.kind === 'hole') {
+        return; // these are drawn with the ground
+    }
     drawSprite(getSprite(obstacle.kind), obstacle.x, obstacle.y);
 }
 function drawScenery({ kind, x, y, scale }) {

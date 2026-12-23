@@ -75,6 +75,10 @@ export function unlockClass(id) {
     bank.unlockedClasses.push(id);
     void saveBank();
 }
+/** Whether the player may play an act: the first, and any after one they have beaten. */
+export function isActUnlocked(act) {
+    return act <= bank.actsBeaten + 1;
+}
 /** Notes that the boss of an act was defeated. Returns whether that is new. */
 export function recordActWin(act) {
     if (act <= bank.actsBeaten) {
@@ -137,7 +141,11 @@ function refreshOpenScreen() {
 }
 /** Reads the stored bank, and keeps trying until that succeeds. */
 export async function loadBank() {
-    if (!store || isBankLoaded) {
+    if (!store) {
+        refreshOpenScreen(); // it has to say that nothing will be saved
+        return;
+    }
+    if (isBankLoaded) {
         return;
     }
     try {

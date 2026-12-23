@@ -2,13 +2,24 @@ import { pickRandom, random, randomBetween, TAU } from "../core/utils.js";
 import { pickModifiers, pickYellowModifiers } from "../data/modifiers.js";
 import { MONSTERS } from "../data/monsters.js";
 import { toScreen, viewHeight, viewWidth } from "../draw/view.js";
-import { currentMapIndex, enemyDamageScale, enemyHealthScale, hasRouteEffect, state, } from "../game/state.js";
+import { currentAct, currentMapIndex, enemyDamageScale, enemyHealthScale, hasRouteEffect, state, } from "../game/state.js";
 import { cellCenter } from "../world/grid.js";
 import { keepOnGround, progressAt } from "../world/paths.js";
+import { HORDE_MIXES } from "./horde-mixes.js";
+import { createShield } from "./shield.js";
 const MAX_MODIFIERS = 4;
 const BLUE_PACK_SIZE = 4;
 /** Health of a blue elite, compared to an ordinary monster of its kind. */
-const BLUE_HEALTH = { runner: 9, grunt: 7, brute: 5, acolyte: 5 };
+const BLUE_HEALTH = {
+    runner: 9,
+    grunt: 7,
+    brute: 5,
+    acolyte: 5,
+    digger: 5,
+    shieldbearer: 3.5,
+    lampkeeper: 5,
+    powderCarrier: 7,
+};
 const SPAWN_ATTEMPTS = 60;
 /** After this many attempts, any place out of sight will do. */
 const PICKY_ATTEMPTS = 45;
@@ -43,6 +54,9 @@ export function spawnEnemy(kind, x, y, overrides = {}) {
         frozenUntil: 0,
     };
     const enemy = { ...base, kind, ...overrides };
+    if (kind === 'shieldbearer') {
+        enemy.shield = createShield(x, y);
+    }
     state.enemies.push(enemy);
     return enemy;
 }
@@ -92,8 +106,8 @@ export function spawnPack(kind, x, y, options = {}) {
 }
 function spawnBlueElites(pack, x, y, options) {
     const isPastTheStart = state.zone + currentMapIndex() > 0 || (options.gate?.index ?? 0) > 1;
-    const kinds = isPastTheStart ? ['grunt', 'runner', 'acolyte'] : ['grunt', 'runner'];
-    const monster = pickRandom(kinds);
+    const { blueElites } = HORDE_MIXES[currentAct().monsters];
+    const monster = pickRandom(blueElites(isPastTheStart));
     const lateBonus = 1 + Math.min(1, currentMapIndex()) * 0.35;
     for (let index = 0; index < BLUE_PACK_SIZE; index++) {
         const elite = spawnElite(pack, monster, x, y, 60, 1.45, options);

@@ -4,7 +4,7 @@ import { EVOLUTION_RANK, EVOLUTION_UNLOCK_ACT, EVOLUTIONS } from "../data/evolut
 import { POWERS } from "../data/powers.js";
 import { bank } from "../save/bank.js";
 import { showMessage } from "../ui/hud.js";
-import { damageEnemy } from "./combat.js";
+import { canBeHit, damageEnemy } from "./combat.js";
 import { emitParticles, emitRing } from "./effects.js";
 import { BOLT_SPEED, findNearestEnemies, smokeRadius } from "./powers.js";
 import { state } from "./state.js";
@@ -76,7 +76,7 @@ export function castStormBell(x, y) {
             secondsLeft: 0.2,
             totalSeconds: 0.2,
         });
-        damageEnemy(enemy, 10 + 2.4 * rank, { source: 'storm' });
+        damageEnemy(enemy, 10 + 2.4 * rank, { source: 'storm', origin: { x, y } });
     }
 }
 /** Reaper's wheel: how far away monsters are dragged towards the smoke. */
@@ -89,7 +89,7 @@ export function pullIntoSmoke(deltaSeconds) {
     const outerRadius = reaperPullRadius();
     const innerRadius = smokeRadius() * 0.55;
     for (const enemy of state.enemies) {
-        if (enemy.isDead || enemy.isBoss || enemy.isAsleep || enemy.leap) {
+        if (!canBeHit(enemy) || enemy.isBoss || enemy.isAsleep || enemy.leap) {
             continue;
         }
         const distance = hypot(hero.x - enemy.x, hero.y - enemy.y);

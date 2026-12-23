@@ -1,6 +1,4 @@
 /** Starts the game and runs its loop. */
-import { getElement } from "./core/dom.js";
-import { BOSS } from "./data/boss.js";
 import { draw } from "./draw/draw.js";
 import { camera, resizeCanvas } from "./draw/view.js";
 import { toGameSeconds, updateEffects } from "./game/effects.js";
@@ -60,7 +58,6 @@ function handleVisibilityChange() {
         openPauseScreen();
     }
 }
-getElement('#boss-bar b').textContent = BOSS.name;
 document.addEventListener('visibilitychange', handleVisibilityChange);
 addEventListener('resize', resizeCanvas);
 bindInput();

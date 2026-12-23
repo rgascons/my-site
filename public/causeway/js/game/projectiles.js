@@ -1,5 +1,5 @@
 import { hypot } from "../core/utils.js";
-import { damageEnemy, damageHero } from "./combat.js";
+import { canBeHit, damageEnemy, damageHero } from "./combat.js";
 import { emitParticles } from "./effects.js";
 import { leaveCometTrail } from "./evolutions.js";
 import { BOLT_SPEED } from "./powers.js";
@@ -28,6 +28,10 @@ function hitEnemies(shot) {
         shot.alreadyHit.add(enemy);
         damageEnemy(enemy, shot.damage, {
             source: shot.source ?? 'bolt',
+            origin: {
+                x: enemy.x - shot.velocityX,
+                y: enemy.y - shot.velocityY,
+            },
             knockbackX: shot.velocityX * 0.22,
             knockbackY: shot.velocityY * 0.22,
         });
@@ -41,7 +45,7 @@ function hitEnemies(shot) {
 }
 function isHitting(shot, enemy) {
     const isTouching = hypot(enemy.x - shot.x, enemy.y - shot.y) < enemy.radius + SHOT_RADIUS;
-    return isTouching && !enemy.isDead && !shot.alreadyHit.has(enemy);
+    return isTouching && canBeHit(enemy) && !shot.alreadyHit.has(enemy);
 }
 /** Forking items split a bolt in two, the first time it hits. */
 function forkShot(shot) {
@@ -84,7 +88,7 @@ export function updateOrbs(deltaSeconds) {
 }
 /** Obstacles and closed gates stop orbs. */
 function isBlocked(orb) {
-    const isInObstacle = state.map.obstacles.some((obstacle) => hypot(obstacle.x - orb.x, obstacle.y - orb.y) < obstacle.radius + 5);
+    const isInObstacle = state.map.obstacles.some(({ kind, x, y, radius }) => kind !== 'hole' && hypot(x - orb.x, y - orb.y) < radius + 5);
     return (isInObstacle ||
         state.map.gates.some((gate) => {
             const dx = orb.x - gate.x;

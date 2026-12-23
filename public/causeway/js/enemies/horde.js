@@ -1,8 +1,9 @@
 import { clamp, random, randomBetween } from "../core/utils.js";
 import { MONSTERS } from "../data/monsters.js";
-import { currentMapIndex, hasRouteEffect, healthScaleAt, state } from "../game/state.js";
+import { currentAct, currentMapIndex, hasRouteEffect, healthScaleAt, state, } from "../game/state.js";
 import { TUNING } from "../tuning.js";
 import { showMessage } from "../ui/hud.js";
+import { HORDE_MIXES } from "./horde-mixes.js";
 import { findSpawnPoint, setMaxHealth, spawnNear } from "./spawn.js";
 const SPAWN_INTERVAL = 0.55;
 /** Progress along the map that counts as moving on. */
@@ -11,12 +12,32 @@ const MAX_DROWNED = 70;
 const SECONDS_BETWEEN_WARNINGS = 40;
 /** Runners stay away for this long at the start of a run. */
 const SECONDS_BEFORE_RUNNERS = 15;
+/** Groups of these are smaller: the share of the usual size. */
+const GROUP_SHARES = {
+    brute: 1 / 3,
+    digger: 0.6,
+    shieldbearer: 0.35,
+    powderCarrier: 0.35,
+};
+/** These come with grunts, who make up for the rest of the group. */
+const GROUPS_WITH_GRUNTS = ['shieldbearer', 'powderCarrier'];
+/** The most of these that ambush the player together. */
+const MAX_AMBUSHERS = {
+    brute: 2,
+    acolyte: 2,
+    shieldbearer: 2,
+    powderCarrier: 3,
+    digger: 4,
+};
+/** Chance of each of the three acolytes that the Dark choir curse adds to a group. */
+const CHOIR_CHANCE = 0.6;
 /** Health scale of the pack that guards a gate. */
 export function guardHealthLevel(mapIndex, gateIndex, kind) {
+    const { startProgress } = currentAct();
     if (mapIndex === 0) {
-        return TUNING.firstMapGuardLevels[gateIndex];
+        return TUNING.firstMapGuardLevels[gateIndex] * TUNING.enemyHealthScale(startProgress);
     }
-    const scale = TUNING.enemyHealthScale(mapIndex + (gateIndex + 1) * 0.24);
+    const scale = TUNING.enemyHealthScale(startProgress + mapIndex + (gateIndex + 1) * 0.24);
     return scale * (kind === 'blue' ? 1.3 : 1) * TUNING.guardHealthShare;
 }
 /** The point on the middle of the path at a given distance from its start. */
@@ -51,16 +72,15 @@ export function populateZone(zone) {
         placeWaitingGroup(zone, distance, groupSize);
     }
 }
-function pickWaitingKind(zone) {
-    const roll = random();
-    if (overallZone(zone) > 0 && roll < 0.16) {
-        return 'brute';
-    }
-    return roll < 0.42 ? 'runner' : 'grunt';
+/** After the first zone of an act, every kind of monster may turn up. */
+function isLateZone(zone) {
+    return overallZone(zone) > 0;
 }
-/** Puts a sleeping group on the path, sometimes with acolytes behind it. */
+/** Puts a sleeping group on the path, sometimes with others behind it. */
 function placeWaitingGroup(zone, distance, groupSize) {
-    const kind = pickWaitingKind(zone);
+    const mix = HORDE_MIXES[currentAct().monsters];
+    const isLate = isLateZone(zone);
+    const kind = mix.pickWaiting(random(), isLate);
     const [pathX, pathY] = pointAlongPath(distance);
     const x = pathX + randomBetween(-110, 110);
     const y = pathY + randomBetween(-110, 110);
@@ -69,17 +89,25 @@ function placeWaitingGroup(zone, distance, groupSize) {
         const enemy = spawnNear(enemyKind, x, y, 60, { isAsleep: true });
         setMaxHealth(enemy, MONSTERS[enemyKind].health * healthScale);
     };
-    const count = kind === 'brute' ? Math.ceil(groupSize / 3) : groupSize;
-    for (let index = 0; index < count; index++) {
-        placeEnemy(kind);
+    const count = Math.ceil(groupSize * (GROUP_SHARES[kind] ?? 1));
+    const gruntCount = GROUPS_WITH_GRUNTS.includes(kind) ? groupSize - count : 0;
+    for (let index = 0; index < count + gruntCount; index++) {
+        placeEnemy(index < count ? kind : 'grunt');
     }
-    if (overallZone(zone) === 0) {
+    if (!isLate) {
         return;
     }
-    const hasChoir = hasRouteEffect('choir');
-    for (let index = 0; index < (hasChoir ? 3 : 1); index++) {
-        if (random() < (hasChoir ? 0.6 : 0.35)) {
-            placeEnemy('acolyte');
+    if (hasRouteEffect('choir')) {
+        for (let index = 0; index < 3; index++) {
+            if (random() < CHOIR_CHANCE) {
+                placeEnemy('acolyte');
+            }
+        }
+    }
+    for (const [companion, chance] of mix.companions) {
+        const isInChoir = companion === 'acolyte' && hasRouteEffect('choir');
+        if (!isInChoir && random() < chance) {
+            placeEnemy(companion);
         }
     }
 }
@@ -110,15 +138,9 @@ export function updateHordeSpawns(deltaSeconds) {
     raiseDrownedBehind(drownedCount);
 }
 function pickAmbushKind() {
-    const isPastTheStart = overallZone(state.zone) > 0;
-    const roll = random();
-    if (isPastTheStart && roll < 0.12) {
-        return 'brute';
-    }
-    if (isPastTheStart && roll > 0.9) {
-        return 'acolyte';
-    }
-    return state.time > SECONDS_BEFORE_RUNNERS && roll < 0.42 ? 'runner' : 'grunt';
+    const mix = HORDE_MIXES[currentAct().monsters];
+    const kind = mix.pickAmbush(random(), isLateZone(state.zone));
+    return kind === 'runner' && state.time <= SECONDS_BEFORE_RUNNERS ? 'grunt' : kind;
 }
 function sendAmbush(awakeCount) {
     const progress = state.bestProgress + currentMapIndex() * 0.4;
@@ -132,8 +154,7 @@ function sendAmbush(awakeCount) {
     }
     const groupSize = Math.floor(Math.min(state.reserves, wantedCount - awakeCount, randomBetween(4, 9)));
     const kind = pickAmbushKind();
-    const isHeavy = kind === 'brute' || kind === 'acolyte';
-    const count = isHeavy ? Math.min(2, groupSize) : groupSize;
+    const count = Math.min(MAX_AMBUSHERS[kind] ?? groupSize, groupSize);
     state.reserves -= count;
     for (let index = 0; index < count; index++) {
         spawnNear(kind, ...spawnPoint, 45);
@@ -147,7 +168,7 @@ function raiseDrownedBehind(drownedCount) {
     }
     if (state.lingerWarnedAt === 0 || state.time - state.lingerWarnedAt > SECONDS_BETWEEN_WARNINGS) {
         state.lingerWarnedAt = state.time;
-        showMessage('The drowned are rising. Move on');
+        showMessage(currentAct().lingerWarning);
     }
     const spawnPoint = findSpawnPoint(24, -1);
     if (!spawnPoint) {

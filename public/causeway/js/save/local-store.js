@@ -1,4 +1,4 @@
-function isLocalServer() {
+function isOnThisComputer() {
     return ['localhost', '127.0.0.1'].includes(self.location?.hostname);
 }
 async function readDocument(path) {
@@ -19,14 +19,28 @@ async function writeDocument(path, data) {
         throw new Error(`Could not save ${path}`);
     }
 }
+/**
+ * Whether the server that sent this page keeps saves. Only a clear no counts: if ours is in
+ * trouble, the game has to wait for it, and must not start over somewhere else.
+ */
+async function doesServerKeepSaves() {
+    try {
+        const response = await fetch('/saves/save/bank');
+        const isJson = response.headers.get('content-type')?.startsWith('application/json');
+        const isOtherServer = response.status === 404 || (response.ok && !isJson);
+        return !isOtherServer;
+    }
+    catch {
+        return true;
+    }
+}
 /** Opens the local store, or returns null when the page did not come from the local server. */
 export async function openLocalStore() {
-    if (!isLocalServer()) {
+    if (!isOnThisComputer() || !(await doesServerKeepSaves())) {
         return null;
     }
-    // fails when another local server is running that does not keep saves
-    await readDocument('save/bank');
     return {
+        kind: 'files',
         doc: (path) => ({
             get: () => readDocument(path),
             set: (data) => writeDocument(path, data),

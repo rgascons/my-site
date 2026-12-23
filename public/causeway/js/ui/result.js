@@ -1,15 +1,15 @@
 import { getElement } from "../core/dom.js";
 import { isPracticeEnabled } from "../core/flags.js";
 import { formatTime } from "../core/utils.js";
-import { BOSS } from "../data/boss.js";
-import { EVOLUTION_RANK } from "../data/evolutions.js";
-import { CAMP_STAGE, MAP_COUNT, stageName } from "../data/acts.js";
+import { BELLRINGER } from "../data/boss.js";
+import { EVOLUTION_RANK, EVOLUTION_UNLOCK_ACT } from "../data/evolutions.js";
+import { campStageOf, stageName } from "../data/acts.js";
 import { bossHealthShare, isBossFightActive } from "../enemies/boss.js";
 import { areEvolutionsUnlocked } from "../game/evolutions.js";
-import { state } from "../game/state.js";
+import { currentAct, currentBoss, state } from "../game/state.js";
 import { bank } from "../save/bank.js";
-import { store } from "../save/store.js";
-import { openNewRun } from "./classes.js";
+import { keepsRunLogs } from "../save/store.js";
+import { openNewRun } from "./acts.js";
 import { openDialog } from "./dialog.js";
 import { buttonHtml, joinHtml } from "./html.js";
 import { openUpgradeScreen } from "./upgrades.js";
@@ -32,19 +32,20 @@ function describeGateFight(seconds) {
 }
 /** One sentence about how far the run got. */
 function describeEnding(result) {
+    const act = currentAct();
     if (result === 'won') {
         const { startedAt, endedAt } = state.bossFight;
-        return `${BOSS.name} fell in ${formatTime(endedAt - startedAt)}.`;
+        return `${currentBoss().name} fell in ${formatTime(endedAt - startedAt)}.`;
     }
     if (isBossFightActive()) {
-        return `${BOSS.name} had ${Math.ceil(bossHealthShare() * 100)}% of his health left.`;
+        return `${currentBoss().name} had ${Math.ceil(bossHealthShare() * 100)}% of his health left.`;
     }
-    if (state.stage === CAMP_STAGE) {
+    if (state.stage === campStageOf(act)) {
         return 'You stopped at the camp.';
     }
     const percent = Math.round(state.bestProgress * 100);
-    const map = stageName(state.stage).toLowerCase();
-    return `You got ${percent}% of the way across ${map} of ${MAP_COUNT}.`;
+    const map = stageName(act, state.stage).toLowerCase();
+    return `You got ${percent}% of the way across ${map} of ${act.mapCount}.`;
 }
 function mapTableHtml() {
     const maps = state.mapSummaries;
@@ -75,11 +76,15 @@ function factsHtml(goldKept) {
 function rewardHtml(result) {
     const isPracticeWin = result === 'won' && state.record.startedFrom !== 'start';
     if (isPracticeWin && !areEvolutionsUnlocked()) {
-        return `<p>Practice does not unlock anything. Defeat ${BOSS.nameInText} in a full run, and your
+        return `<p>Practice does not unlock anything. Defeat ${BELLRINGER.nameInText} in a full run, and your
       powers can evolve.</p>`;
     }
     if (!state.isFirstActWin) {
         return '';
+    }
+    if (state.act !== EVOLUTION_UNLOCK_ACT) {
+        return `<p>Your first win against ${currentBoss().nameInText}! The reward, keeping one item when you
+      die, is still being built. It will be yours as soon as it is done.</p>`;
     }
     return `
     <div class="card evolution reward">
@@ -105,9 +110,9 @@ function goldHtml(result, goldKept, goldLost) {
 }
 /** Numbers for tuning the game, which would only be in the way after an ordinary run. */
 function tuningHtml() {
-    const saveStatus = store
+    const saveStatus = keepsRunLogs()
         ? 'Saving this run...'
-        : 'This run was not recorded. Runs are only saved when you play with npm start.';
+        : 'This run was not recorded. Only the local server keeps logs of runs.';
     return `${mapTableHtml()}<p id="save-status">${saveStatus}</p>`;
 }
 /** Shows how the run went. `saving` is the last save of its log, which may still be running. */
@@ -120,7 +125,7 @@ export function openResultScreen(result, goldKept, goldLost, saving) {
     ${showsTuning ? tuningHtml() : ''}
     ${buttonHtml('u', 'Spend gold (U)')}
     ${buttonHtml('r', 'New run (R)', { isSecondary: true })}`, { u: openUpgradeScreen, g: openUpgradeScreen, r: openNewRun });
-    if (store && showsTuning) {
+    if (keepsRunLogs() && showsTuning) {
         void showSaveResult(saving);
     }
 }

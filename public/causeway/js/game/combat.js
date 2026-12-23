@@ -1,8 +1,10 @@
 import { sounds } from "../core/sound.js";
 import { hypot, random, randomBetween } from "../core/utils.js";
-import { BOSS } from "../data/boss.js";
-import { bossHealthFloor, finishBossFight } from "../enemies/boss.js";
+import { bossDamageMultiplier, bossHealthFloor, finishBossFight } from "../enemies/boss.js";
 import { populateZone } from "../enemies/horde.js";
+import { lamplightMultiplier } from "../enemies/lamplight.js";
+import { lightFuse } from "../enemies/powder.js";
+import { isBlockedByShield, wearShield } from "../enemies/shield.js";
 import { logEvent, saveRun } from "../save/log.js";
 import { TUNING } from "../tuning.js";
 import { showMessage, updateProgressBar } from "../ui/hud.js";
@@ -17,9 +19,15 @@ import { addToTally, currentMapIndex, enemyHealthScale, hasRouteEffect, runProgr
 /** Enemies closer than this take more damage from a Reaping item. */
 const REAP_DISTANCE = 170;
 const MAX_FLOATING_TEXTS = 70;
+/** An enemy only flashes if at least this share of a hit gets through. */
+const MIN_SHARE_TO_FLASH = 0.1;
 /** Seconds after a hit during which the player cannot be hurt again. */
 const SECONDS_BETWEEN_HITS = 0.32;
 // ---------- hurting enemies ----------
+/** Whether hits can hurt an enemy at all. Attacks ignore those they cannot, and pass through. */
+export function canBeHit(enemy) {
+    return !enemy.isDead && !enemy.isBuried && !enemy.isIronclad;
+}
 /** Damage after the player's bonuses, and whether it was a critical hit. */
 function rollDamage(enemy, baseDamage, options) {
     const { totals, hero } = state;
@@ -40,17 +48,31 @@ function rollDamage(enemy, baseDamage, options) {
             damage *= 1 + totals.reap;
         }
     }
+    damage *= lamplightMultiplier(enemy);
     if (enemy.isBoss) {
-        if (state.bossFight.state === 'crash') {
-            damage *= BOSS.crashDamageMultiplier;
-        }
+        damage *= bossDamageMultiplier();
         damage = Math.min(damage, enemy.health - bossHealthFloor(enemy));
     }
     return { damage, isCritical };
 }
+/** Lets a number float up from an enemy that was hit. */
+function showDamage(enemy, damage, isCritical) {
+    if (state.floatingTexts.length >= MAX_FLOATING_TEXTS || damage < 1) {
+        return;
+    }
+    state.floatingTexts.push({
+        x: enemy.x + randomBetween(-8, 8),
+        y: enemy.y,
+        height: 34 * enemy.scale,
+        text: Math.round(damage),
+        secondsLeft: 0.6,
+        isCritical,
+        isWeak: enemy.isInLamplight,
+    });
+}
 /** Hits an enemy. It dies if that takes the last of its health. */
 export function damageEnemy(enemy, baseDamage, options = {}) {
-    if (enemy.isDead || baseDamage <= 0) {
+    if (!canBeHit(enemy) || baseDamage <= 0) {
         return;
     }
     enemy.isAsleep = false;
@@ -58,24 +80,20 @@ export function damageEnemy(enemy, baseDamage, options = {}) {
     if (damage <= 0) {
         return;
     }
+    if (isBlockedByShield(enemy, options)) {
+        wearShield(enemy, damage);
+        return;
+    }
     const damageThatCounts = Math.min(damage, Math.max(0, enemy.health));
     addToTally(state.damageDealt, options.source ?? 'other', damageThatCounts);
     state.damageSinceSample += damageThatCounts;
     enemy.health -= damage;
-    enemy.flashSeconds = 0.09;
+    // hits that hardly matter should not look as if they did
+    enemy.flashSeconds = lamplightMultiplier(enemy) < MIN_SHARE_TO_FLASH ? 0 : 0.09;
     if (!options.isRaw) {
         sounds.hit();
     }
-    if (state.floatingTexts.length < MAX_FLOATING_TEXTS && damage >= 1) {
-        state.floatingTexts.push({
-            x: enemy.x + randomBetween(-8, 8),
-            y: enemy.y,
-            height: 34 * enemy.scale,
-            text: Math.round(damage),
-            secondsLeft: 0.6,
-            isCritical,
-        });
-    }
+    showDamage(enemy, damage, isCritical);
     if (state.totals.ignite && !options.isRaw) {
         enemy.burnSeconds = 2.5;
         enemy.burnDamage = Math.max(enemy.burnDamage, damage * state.totals.ignite);
@@ -93,13 +111,13 @@ export function explode(x, y, radius, damage, color, options = {}) {
     emitRing(x, y, radius, 0.3, color, true);
     for (const enemy of state.enemies) {
         const distance = hypot(enemy.x - x, enemy.y - y);
-        if (enemy.isDead || distance >= radius + enemy.radius) {
+        if (!canBeHit(enemy) || distance >= radius + enemy.radius) {
             continue;
         }
         if (options.stunSeconds && !enemy.isBoss) {
             enemy.stunSeconds = options.stunSeconds;
         }
-        const hit = { ...options };
+        const hit = { origin: { x, y }, ...options };
         if (options.pushForce) {
             hit.knockbackX = ((enemy.x - x) / (distance || 1)) * options.pushForce;
             hit.knockbackY = ((enemy.y - y) / (distance || 1)) * options.pushForce;
@@ -108,7 +126,8 @@ export function explode(x, y, radius, damage, color, options = {}) {
     }
 }
 // ---------- slain enemies ----------
-function killEnemy(enemy, options) {
+/** Kills an enemy, with everything that follows from it. */
+export function killEnemy(enemy, options) {
     enemy.isDead = true;
     state.kills++;
     if (enemy.isBoss) {
@@ -126,6 +145,9 @@ function killEnemy(enemy, options) {
     }
     if (state.totals.volatile && !enemy.elite && options.source !== 'volatile') {
         explodeCorpse(enemy, state.totals.volatile);
+    }
+    if (enemy.kind === 'powderCarrier') {
+        lightFuse(enemy);
     }
     if (enemy.elite) {
         rewardElite(enemy);

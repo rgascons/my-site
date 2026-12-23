@@ -2,9 +2,9 @@ import { pickRandom } from "../core/utils.js";
 import { sounds } from "../core/sound.js";
 import { CLASSES, DEFAULT_CLASS } from "../data/classes.js";
 import { GATE_GUARDS } from "../data/monsters.js";
-import { CAMP_STAGE, LAST_STAGE, stageName } from "../data/acts.js";
+import { ACTS, campStageOf, lastStageOf, stageName } from "../data/acts.js";
 import { BOONS, CURSES } from "../data/routes.js";
-import { MAP_TILE_IDS, TILESETS } from "../data/tiles.js";
+import { TILESETS } from "../data/tiles.js";
 import { camera } from "../draw/view.js";
 import { guardHealthLevel, populateZone } from "../enemies/horde.js";
 import { spawnPack } from "../enemies/spawn.js";
@@ -17,7 +17,7 @@ import { openResultScreen } from "../ui/result.js";
 import { generateMap } from "../world/map.js";
 import { updatePathfinding } from "../world/paths.js";
 import { collectDrop } from "./loot.js";
-import { currentMapIndex, setState, state } from "./state.js";
+import { currentAct, currentBoss, currentMapIndex, setState, state } from "./state.js";
 import { recalculateTotals } from "./totals.js";
 function createHero() {
     return {
@@ -95,10 +95,10 @@ function createStageState(stage, time, level, kills) {
     };
 }
 /** Everything a run starts with. The map and the totals are filled in by `startRun`. */
-function createRunState(classId) {
+function createRunState(classId, act) {
     const upgrades = { ...bank.upgrades };
-    const route = { tile: pickRandom(MAP_TILE_IDS) };
-    const record = createRunRecord(classId);
+    const route = { tile: pickRandom(ACTS[act - 1].tiles) };
+    const record = createRunRecord(classId, act);
     record.upgrades = upgrades;
     return {
         ...createStageState(0, 0, 1, 0),
@@ -121,6 +121,7 @@ function createRunState(classId) {
         goldSpent: 0,
         kills: 0,
         eliteKills: 0,
+        act,
         classId,
         powers: { [CLASSES[classId].startingPower]: 1 },
         evolutions: {},
@@ -160,19 +161,21 @@ export function startingPickCount() {
     return 1 + (state.upgrades.headStart ?? 0);
 }
 /** Starts a new run on the first map. */
-export function startRun(classId = DEFAULT_CLASS) {
-    setState(createRunState(classId));
+export function startRun(classId = DEFAULT_CLASS, act = 1) {
+    setState(createRunState(classId, act));
     recalculateTotals();
     state.hero.health = state.totals.maxHealth;
     enterStage(0);
 }
 /** Builds a stage and puts the player at its start. Without a route, the current one is kept. */
 export function enterStage(stage, route = state.route) {
-    const isCamp = stage === CAMP_STAGE;
+    const act = currentAct();
+    const isCamp = stage === campStageOf(act);
+    const boss = stage === lastStageOf(act) ? currentBoss() : undefined;
     state.route = isCamp ? { tile: 'camp' } : route;
     Object.assign(state, createStageState(stage, state.time, state.level, state.kills));
     recalculateTotals();
-    state.map = generateMap(isCamp, TILESETS[state.route.tile], stage === LAST_STAGE);
+    state.map = generateMap(isCamp, TILESETS[state.route.tile], boss);
     placeHeroAtStart(state.hero);
     if (isCamp) {
         state.shopOffers = null;
@@ -233,7 +236,7 @@ function average(values) {
 function summarizeMap() {
     state.mapSummaries.push({
         pace: measurePace(),
-        name: stageName(state.stage),
+        name: stageName(currentAct(), state.stage),
         seconds: state.time - state.stageStartedAt,
         levelsGained: state.level - state.stageStartLevel,
         averageGateFight: average(state.gateFightSeconds),
@@ -241,23 +244,24 @@ function summarizeMap() {
 }
 /** Called when the player reaches the exit of a stage. */
 export function completeStage() {
+    const campStage = campStageOf(currentAct());
     for (const drop of state.drops) {
         collectDrop(drop);
     }
     recordMap();
     // a drop can hurt nobody, but a map must never be left without health
     state.hero.health = Math.max(1, state.hero.health);
-    if (state.stage !== CAMP_STAGE) {
+    if (state.stage !== campStage) {
         summarizeMap();
     }
-    if (state.stage === LAST_STAGE) {
+    if (state.stage === lastStageOf(currentAct())) {
         finishRun('won');
         return;
     }
     setTimeout(saveRun, 0);
     const nextStage = state.stage + 1;
-    if (nextStage === CAMP_STAGE) {
-        enterStage(CAMP_STAGE);
+    if (nextStage === campStage) {
+        enterStage(campStage);
     }
     else {
         openRouteChoice(nextStage);

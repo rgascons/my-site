@@ -12,12 +12,19 @@ const RESOLUTION = 3;
 const DEFAULT_COLOR = '#884450';
 /** Painted sprites by kind and look. Each is painted once, the first time it is needed. */
 const spriteCache = new Map();
-export const MONSTER_COLORS = {
+export const BOSS_COLORS = {
     boss: '#2f6f6a',
+    foreman: '#8a5a34',
+};
+export const MONSTER_COLORS = {
     acolyte: '#6a4a8c',
     grunt: '#8c4452',
     runner: '#a85a48',
     brute: '#6d3a58',
+    digger: '#a8743a',
+    shieldbearer: '#8f4a3a',
+    lampkeeper: '#4a5a4a',
+    powderCarrier: '#7a4a62',
 };
 /** How high up the crown sits. */
 function crownHeight(kind) {
@@ -26,8 +33,14 @@ function crownHeight(kind) {
             return 46;
         case 'brute':
             return 44;
+        case 'lampkeeper':
+            return 48;
+        case 'shieldbearer':
+            return 42;
         case 'grunt':
             return 32;
+        case 'digger':
+            return 27;
         default:
             return 17;
     }

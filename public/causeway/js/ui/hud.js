@@ -3,11 +3,11 @@ import { getElement } from "../core/dom.js";
 import { entriesOf, formatTime, keysOf } from "../core/utils.js";
 import { ITEM_SLOTS } from "../data/items.js";
 import { POWERS } from "../data/powers.js";
-import { CAMP_STAGE, MAP_COUNT, stageName } from "../data/acts.js";
+import { campStageOf, stageName } from "../data/acts.js";
 import { BOONS, CURSES } from "../data/routes.js";
-import { bossHealthShare, isBossFightActive } from "../enemies/boss.js";
+import { bossHealthShare, isBossFightActive, isBossProtected } from "../enemies/boss.js";
 import { hasEvolved } from "../game/evolutions.js";
-import { state } from "../game/state.js";
+import { currentAct, currentBoss, state } from "../game/state.js";
 import { joinHtml } from "./html.js";
 function toPercent(share) {
     return `${share * 100}%`;
@@ -21,7 +21,9 @@ export function showMessage(title, subtitle = '') {
 }
 function stageHtml() {
     const { level, stage, route } = state;
-    const place = stageName(stage).toLowerCase() + (stage === CAMP_STAGE ? '' : ` of ${MAP_COUNT}`);
+    const act = currentAct();
+    const mapCount = stage === campStageOf(act) ? '' : ` of ${act.mapCount}`;
+    const place = stageName(act, stage).toLowerCase() + mapCount;
     const effects = route.curse && route.boon
         ? `<div class="curse-text">${CURSES[route.curse].name}</div>
         <div class="boon-text">${BOONS[route.boon].name}</div>`
@@ -41,6 +43,10 @@ export function updateHud() {
     const isFighting = isBossFightActive();
     getElement('#boss-bar').hidden = !isFighting;
     if (isFighting) {
+        const isProtected = isBossProtected();
+        const note = isProtected ? ': protected by his lamp' : '';
+        getElement('#boss-bar b').textContent = currentBoss().name + note;
+        getElement('#boss-bar').classList.toggle('is-protected', isProtected);
         getElement('#boss-bar i').style.width = toPercent(bossHealthShare());
     }
 }

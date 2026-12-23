@@ -6,8 +6,11 @@ import { emitRing } from "../game/effects.js";
 import { hasRouteEffect, state } from "../game/state.js";
 import { directionToHero, keepOnGround } from "../world/paths.js";
 import { updateAcolyte } from "./acolyte.js";
+import { throwUpDirt, tryDigIn, TUNNEL_SPEED } from "./digger.js";
+import { lampkeeperMovement, updateLamplight } from "./lamplight.js";
 import { tryStartLeap, updateLeap } from "./leaps.js";
 import { updateModifiers } from "./modifiers.js";
+import { turnShield } from "./shield.js";
 import { findSpawnPoint } from "./spawn.js";
 /** Sleeping monsters wake when the player is this near. */
 const WAKE_DISTANCE = 430;
@@ -22,6 +25,7 @@ const MAX_EDGE_RADIUS = 20;
 /** Moves every monster except the boss, lets it attack, and removes the dead. */
 export function updateEnemies(deltaSeconds) {
     state.leapCooldown -= deltaSeconds;
+    updateLamplight();
     const crowd = new CrowdGrid(state.enemies);
     // elites call for help while this runs; the newcomers act in the same tick
     for (const enemy of state.enemies) {
@@ -67,10 +71,21 @@ function updateEnemy(enemy, crowd, deltaSeconds) {
         return;
     }
     // the first attack comes after a random wait, so a group does not leap all at once
-    enemy.abilityCooldown = (enemy.abilityCooldown ?? randomBetween(0.5, 3)) - deltaSeconds;
+    const longestWait = enemy.kind === 'powderCarrier' ? 1.2 : 3;
+    enemy.abilityCooldown = (enemy.abilityCooldown ?? randomBetween(0.5, longestWait)) - deltaSeconds;
+    if (enemy.kind === 'digger') {
+        tryDigIn(enemy, distance);
+    }
+    if (enemy.isBuried) {
+        throwUpDirt(enemy, deltaSeconds);
+    }
+    turnShield(enemy, deltaSeconds);
     tryStartLeap(enemy, distance);
     if (enemy.leap) {
         updateLeap(enemy, enemy.leap, deltaSeconds);
+        if (enemy.isDead) {
+            return; // a powder carrier does not survive its leap
+        }
         keepOnGround(enemy, edgeRadius(enemy));
     }
     else {
@@ -118,21 +133,31 @@ function directionFor(enemy, distance) {
     }
     return directionToHero(enemy) ?? straight;
 }
+/** Most monsters walk at the player. Acolytes and lampkeepers keep their distance. */
+function chooseMovement(enemy, distance, deltaSeconds) {
+    switch (enemy.kind) {
+        case 'acolyte':
+            return updateAcolyte(enemy, distance, deltaSeconds);
+        case 'lampkeeper':
+            return lampkeeperMovement(distance);
+        default:
+            return 'approach';
+    }
+}
 function walk(enemy, distance, deltaSeconds) {
     const { hero } = state;
     let [directionX, directionY] = directionFor(enemy, distance);
     let speed = enemy.speed;
     speed *= enemy.slowSeconds > 0 ? 0.5 : 1;
     speed *= hasRouteEffect('swift') ? 1.2 : 1;
-    if (enemy.kind === 'acolyte') {
-        const movement = updateAcolyte(enemy, distance, deltaSeconds);
-        if (movement === 'retreat') {
-            directionX = -(hero.x - enemy.x) / distance;
-            directionY = -(hero.y - enemy.y) / distance;
-        }
-        else if (movement === 'stand') {
-            speed = 0;
-        }
+    speed *= enemy.isBuried ? TUNNEL_SPEED : 1;
+    const movement = chooseMovement(enemy, distance, deltaSeconds);
+    if (movement === 'retreat') {
+        directionX = -(hero.x - enemy.x) / distance;
+        directionY = -(hero.y - enemy.y) / distance;
+    }
+    else if (movement === 'stand') {
+        speed = 0;
     }
     if (enemy.stunSeconds > 0) {
         enemy.stunSeconds -= deltaSeconds;
@@ -155,7 +180,7 @@ function contactName(enemy) {
     return enemy.isDrowned ? `drowned ${enemy.kind}` : enemy.kind;
 }
 function hitOnContact(enemy, distance) {
-    const canHit = enemy.contactCooldown <= 0 && enemy.stunSeconds <= 0;
+    const canHit = enemy.contactCooldown <= 0 && enemy.stunSeconds <= 0 && !enemy.isBuried;
     if (!canHit || distance >= enemy.radius + 20) {
         return;
     }

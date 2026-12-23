@@ -3,8 +3,7 @@ import { CLASSES, DEFAULT_CLASS } from "../data/classes.js";
 import { EVOLUTIONS } from "../data/evolutions.js";
 import { ITEM_SLOTS, SPECIAL_EFFECTS } from "../data/items.js";
 import { MAX_POWER_RANK, POWERS } from "../data/powers.js";
-import { CAMP_STAGE, LAST_STAGE } from "../data/acts.js";
-import { MAP_TILE_IDS } from "../data/tiles.js";
+import { campStageOf, lastStageOf } from "../data/acts.js";
 import { camera } from "../draw/view.js";
 import { TUNING } from "../tuning.js";
 import { updateProgressBar } from "../ui/hud.js";
@@ -12,7 +11,7 @@ import { progressAt, updatePathfinding } from "../world/paths.js";
 import { readyEvolutions } from "./evolutions.js";
 import { makeItem } from "./items.js";
 import { enterStage, startRun } from "./run.js";
-import { state } from "./state.js";
+import { currentAct, state } from "./state.js";
 import { recalculateTotals } from "./totals.js";
 /** How far in front of the boss's gate the player starts. */
 const DISTANCE_FROM_BOSS_GATE = 330;
@@ -69,9 +68,9 @@ export function createBustedBuild(classId = DEFAULT_CLASS) {
         isBusted: true,
     };
 }
-/** Starts a run with the given build, at the camp or just before the boss. */
-export function startPractice(build, atBoss = false) {
-    startRun(build.classId);
+/** Starts a run with the given build, at the camp of an act or just before its boss. */
+export function startPractice(build, atBoss = false, actNumber = 1) {
+    startRun(build.classId, actNumber);
     state.starterGold = build.gold;
     state.gold = build.gold;
     state.startingPicks = 0;
@@ -87,12 +86,13 @@ export function startPractice(build, atBoss = false) {
     state.hero.health = Math.min(build.health, state.totals.maxHealth);
     const startingPoint = atBoss ? 'boss' : 'practice';
     state.record.startedFrom = build.isBusted ? 'busted' : startingPoint;
+    const act = currentAct();
     if (atBoss) {
-        enterStage(LAST_STAGE, { tile: pickRandom(MAP_TILE_IDS) });
+        enterStage(lastStageOf(act), { tile: pickRandom(act.tiles) });
         skipToBoss();
     }
     else {
-        enterStage(CAMP_STAGE);
+        enterStage(campStageOf(act));
     }
 }
 /** Empties the last map and puts the player right outside the arena. */

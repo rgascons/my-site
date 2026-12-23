@@ -3,12 +3,14 @@ import { clamp, TAU } from "../core/utils.js";
 import { MODIFIERS } from "../data/modifiers.js";
 import { TILESETS } from "../data/tiles.js";
 import { isExitOpen } from "../enemies/boss.js";
+import { isLitLamp, LAMPLIGHT_RADIUS } from "../enemies/lamplight.js";
+import { POWDER_COLOR } from "../enemies/powder.js";
 import { reaperPullRadius } from "../game/evolutions.js";
 import { smokeRadius } from "../game/powers.js";
 import { state } from "../game/state.js";
 import { SHRINE_CHARGE_SECONDS, SHRINE_RADIUS } from "../world/goals.js";
 import { drawBossGround } from "./boss.js";
-import { drawDisc, strokeArc, traceSlice } from "./shapes.js";
+import { drawDisc, strokeArc, strokeLine, traceSlice } from "./shapes.js";
 import { drawSprite, getSprite } from "./sprites.js";
 import { floorPatternOf } from "./tiles.js";
 import { isOnScreen, toScreen, useGroundTransform, useScreenTransform, viewHeight, viewWidth, zoom, } from "./view.js";
@@ -16,6 +18,8 @@ import { isOnScreen, toScreen, useGroundTransform, useScreenTransform, viewHeigh
 const WARNING_STYLES = {
     slam: { shade: '#5a0f0a55', outline: '#fff3e0', outlineWidth: 4, fill: '#ff3b2a99' },
     bell: { shade: '#06343466', outline: '#7fd6c8', outlineWidth: 4, fill: '#12968abb' },
+    powder: { shade: '#5a2a0a44', outline: POWDER_COLOR, outlineWidth: 4, fill: '#ff8a2e77' },
+    rock: { shade: '#14101a66', outline: '#c9bfd6', outlineWidth: 4, fill: '#8f82a0aa' },
     /** Runners leap often and hurt least, so theirs stay in the background. */
     runner: { shade: '#3a1a1433', outline: '#f0c9a888', outlineWidth: 2, fill: '#b8604a77' },
 };
@@ -48,15 +52,20 @@ function strokeGround(style, margin) {
         context.stroke();
     }
 }
-function drawLilyPads(colors) {
-    const [largeColor, smallColor, shadowColor] = [colors[0], colors[1], colors[2]];
+function drawLilyPads({ lilyPadColors, isUnderground }) {
+    const [largeColor, smallColor, shadowColor] = lilyPadColors;
     for (const { kind, x, y, scale } of state.map.decorations) {
         if (kind !== 'pad' || !isOnScreen(toScreen(x, y), { side: 60, top: 60, bottom: 60 })) {
             continue;
         }
         drawDisc(x + 6, y + 6, 24 * scale, shadowColor);
+        const color = scale > 1 ? largeColor : smallColor;
+        if (isUnderground) {
+            drawDisc(x, y, 24 * scale, color);
+            continue;
+        }
         traceSlice(x, y, 24 * scale, 0.4, TAU - 0.2);
-        context.fillStyle = scale > 1 ? largeColor : smallColor;
+        context.fillStyle = color;
         context.fill();
     }
 }
@@ -65,7 +74,7 @@ function drawPath() {
     const tileset = TILESETS[state.route.tile];
     const [bottomColor, lowerColor, upperColor, rimColor] = tileset.slabColors;
     useGroundTransform();
-    drawLilyPads(tileset.lilyPadColors);
+    drawLilyPads(tileset);
     useGroundTransform(52);
     strokeGround(bottomColor, 16);
     useGroundTransform(38);
@@ -77,6 +86,38 @@ function drawPath() {
     strokeGround(floorPatternOf(tileset), -6);
 }
 // ---------- places ----------
+/** The outer ring of the arena glows and cracks until it falls. */
+function drawCollapse(now) {
+    const { map, bossFight } = state;
+    if (!map.arena || !bossFight?.collapse) {
+        return;
+    }
+    const { secondsLeft, totalSeconds, radius } = bossFight.collapse;
+    const { arena } = map;
+    const width = radius - arena.radius;
+    const middle = arena.radius + width / 2;
+    const urgency = 1 - secondsLeft / totalSeconds;
+    const pulse = 0.55 + 0.45 * Math.sin((now / 1000) * (6 + urgency * 14));
+    context.globalAlpha = 0.3 + 0.35 * urgency * pulse;
+    drawDisc(arena.x, arena.y, middle, null, '#e2331c', width);
+    context.globalAlpha = 1;
+    drawDisc(arena.x, arena.y, arena.radius, null, '#fff3e0', 4);
+    for (let index = 0; index < 20; index++) {
+        const angle = index * 0.314 + 0.1;
+        const wobble = angle + (index % 2 ? 0.05 : -0.05);
+        strokeLine([arena.x + Math.cos(angle) * arena.radius, arena.y + Math.sin(angle) * arena.radius], [arena.x + Math.cos(wobble) * radius, arena.y + Math.sin(wobble) * radius], '#0b080d', 3 + urgency * 9);
+    }
+}
+/** The holes in the floor. The lower edge is wider, because they are seen from above. */
+function drawHoles() {
+    for (const { kind, x, y, radius } of state.map.obstacles) {
+        if (kind === 'hole') {
+            drawDisc(x, y, radius + 7, '#3a3038');
+            drawDisc(x, y, radius, '#1d171f');
+            drawDisc(x + 7, y + 7, radius - 11, '#060508');
+        }
+    }
+}
 /** Rings carved into the floor of the boss arena. */
 function drawArena() {
     const { arena } = state.map;
@@ -125,6 +166,8 @@ function drawShrineCircle({ x, y, chargeSeconds, isUsed }) {
 function drawPlaces(now) {
     const { map } = state;
     drawArena();
+    drawCollapse(now);
+    drawHoles();
     drawExit(now);
     for (const station of map.stations ?? []) {
         drawStation(station, now);
@@ -166,18 +209,37 @@ function drawFire(now) {
     }
     context.globalAlpha = 1;
 }
+function warningKindOf(kind) {
+    if (kind === 'powderCarrier') {
+        return 'powder';
+    }
+    return kind === 'runner' ? 'runner' : 'slam';
+}
 function drawLeapWarnings() {
     for (const { leap, kind } of state.enemies) {
-        if (leap) {
+        if (leap && leap.type.landingRadius > 0) {
             const airSeconds = leap.phase === 'windUp' ? leap.type.airSeconds : 0;
             const secondsToLanding = airSeconds + Math.max(0, leap.secondsLeft);
-            drawWarning(leap.x, leap.y, leap.type.landingRadius, 1 - secondsToLanding / leap.totalSeconds, kind === 'runner' ? 'runner' : 'slam');
+            drawWarning(leap.x, leap.y, leap.type.landingRadius, 1 - secondsToLanding / leap.totalSeconds, warningKindOf(kind));
         }
     }
 }
+/** The light of each lampkeeper: everything in it is hard to hurt. */
+function drawLamplight(now) {
+    for (const lamp of state.enemies.filter(isLitLamp)) {
+        const radius = LAMPLIGHT_RADIUS + Math.sin(now / 260 + lamp.x) * 4;
+        drawDisc(lamp.x, lamp.y, radius, '#ffd23f26', '#ffd98aaa', 4);
+        drawDisc(lamp.x, lamp.y, radius * 0.55, '#ffd23f1c');
+    }
+}
+const TELEGRAPH_COLORS = {
+    frost: '#9be8ff',
+    blink: MODIFIERS.blinking.color,
+    powder: POWDER_COLOR,
+};
 function drawTelegraphs() {
     for (const { kind, x, y, radius, secondsLeft, totalSeconds } of state.telegraphs) {
-        const color = kind === 'frost' ? '#9be8ff' : MODIFIERS.blinking.color;
+        const color = TELEGRAPH_COLORS[kind];
         drawDisc(x, y, radius, `${color}33`, color, 4);
         drawDisc(x, y, radius * (1 - secondsLeft / totalSeconds), `${color}66`);
     }
@@ -200,7 +262,13 @@ function drawGroundEffects() {
 // ---------- under everyone's feet ----------
 function drawEnemyShadow(enemy) {
     const { x, y, radius } = enemy;
-    if (enemy.isBoss) {
+    if (enemy.isBuried) {
+        return;
+    }
+    if (enemy.isIronclad) {
+        drawDisc(x, y, radius + 10, '#ff8a2e44', POWDER_COLOR, 4);
+    }
+    else if (enemy.isBoss) {
         drawDisc(x, y, radius + 14, '#c8442e44', '#ff6b4a', 5);
     }
     else if (enemy.elite === 'blue') {
@@ -257,6 +325,7 @@ function drawDodgeGhosts() {
 export function drawGround(now) {
     drawPath();
     drawPlaces(now);
+    drawLamplight(now);
     drawSmoke(now);
     drawFire(now);
     drawLeapWarnings();

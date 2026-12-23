@@ -1,12 +1,12 @@
 import { hypot, random, randomBetween, TAU } from "../core/utils.js";
 import { emitParticles, emitRing } from "../game/effects.js";
 import { state } from "../game/state.js";
-import { cellCenter } from "../world/grid.js";
-import { isWalkable } from "../world/map.js";
+import { refreshWalkable } from "../world/map.js";
 import { spawnEnemy } from "./spawn.js";
 import { keepOnGround } from "../world/paths.js";
 const DROWNED_COLOR = '#5c9a92';
-/** The drowned never climb out closer to the player than this. */
+const DUST_COLOR = '#8a735c';
+/** They never climb in closer to the player than this. */
 const MIN_DISTANCE_TO_HERO = 270;
 const PLACE_ATTEMPTS = 20;
 /** The arena of the current map, which only the last one has. */
@@ -43,16 +43,16 @@ function pickRimAngle() {
     }
     return angle;
 }
-/** A group of the drowned climbs out together at the rim. */
-export function raiseDrowned(count) {
+/** A group of monsters climbs in together at the rim, at the given angle or at any. */
+export function callHelpers(count, pickHelper, groupAngle = pickRimAngle()) {
     const arena = getArena();
-    const groupAngle = pickRimAngle();
     for (let index = 0; index < count; index++) {
+        const { kind, ...details } = pickHelper();
         const angle = groupAngle + randomBetween(-0.45, 0.45);
         const distance = arena.radius - randomBetween(30, 80);
-        const enemy = spawnEnemy(random() < 0.4 ? 'runner' : 'grunt', arena.x + Math.cos(angle) * distance, arena.y + Math.sin(angle) * distance, { isDrowned: true });
+        const enemy = spawnEnemy(kind, arena.x + Math.cos(angle) * distance, arena.y + Math.sin(angle) * distance, details);
         keepOnGround(enemy, enemy.radius);
-        emitParticles(enemy.x, enemy.y, DROWNED_COLOR, 3);
+        emitParticles(enemy.x, enemy.y, enemy.isDrowned ? DROWNED_COLOR : DUST_COLOR, 3);
     }
 }
 /** Everything still standing falls at once, when the boss does. */
@@ -72,11 +72,6 @@ export function breakColumn(column) {
         emitParticles(column.x, column.y, color, 12);
     }
     emitRing(column.x, column.y, 110, 0.35, '#f3ead8', true);
-    for (let cell = 0; cell < map.walkable.length; cell++) {
-        const [x, y] = cellCenter(map, cell);
-        if (hypot(x - column.x, y - column.y) < 110 && isWalkable(map, x, y)) {
-            map.walkable[cell] = 1;
-        }
-    }
+    refreshWalkable(map, column, 110);
     state.pathfindingCooldown = 0;
 }

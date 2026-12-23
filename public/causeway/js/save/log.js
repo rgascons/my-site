@@ -1,8 +1,8 @@
 import { keysOf, random } from "../core/utils.js";
 import { state } from "../game/state.js";
-import { store } from "./store.js";
+import { keepsRunLogs, store } from "./store.js";
 /** Raise this with every release, so logs from different versions can be told apart. */
-export const GAME_VERSION = '18';
+export const GAME_VERSION = '19';
 const SECONDS_PER_SAMPLE = 5;
 const SAMPLES_PER_SAVE = 6;
 const MAX_EVENTS = 900;
@@ -20,13 +20,14 @@ function roundTo(value, decimals) {
     return Number(value.toFixed(decimals));
 }
 /** An empty log for a new run. */
-export function createRunRecord(classId) {
+export function createRunRecord(classId, act) {
     const uniquePart = Math.floor(random() * 1e6).toString(36);
     return {
         id: Date.now().toString(36) + uniquePart,
         version: GAME_VERSION,
         startedAt: Date.now(),
         startedFrom: 'start',
+        act,
         classId,
         events: [],
         samples: [],
@@ -141,6 +142,7 @@ function toStoredRun(record) {
         at: record.startedAt,
         v: record.version,
         from: record.startedFrom,
+        act: record.act,
         class: record.classId,
         result: record.result ?? 'playing',
         lvl: state.level,
@@ -156,7 +158,7 @@ function toStoredRun(record) {
  * happens right after it.
  */
 export async function saveRun() {
-    if (!store || state.time < MIN_RUN_SECONDS) {
+    if (!store || !keepsRunLogs() || state.time < MIN_RUN_SECONDS) {
         return false;
     }
     if (isSaving) {

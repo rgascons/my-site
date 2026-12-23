@@ -1,5 +1,5 @@
 import { keysOf } from "../core/utils.js";
-import { BOSS } from "../data/boss.js";
+import { BELLRINGER } from "../data/boss.js";
 import { EVOLUTION_RANK, EVOLUTIONS } from "../data/evolutions.js";
 import { POWERS } from "../data/powers.js";
 import { areEvolutionsUnlocked, hasEvolved } from "../game/evolutions.js";
@@ -37,7 +37,7 @@ function recipeHtml(id) {
 /** All recipes, or what to do to learn them. */
 export function recipePanelHtml() {
     if (!areEvolutionsUnlocked()) {
-        return `<h3>Recipes</h3><p>Defeat ${BOSS.nameInText} to learn how powers evolve.</p>`;
+        return `<h3>Recipes</h3><p>Defeat ${BELLRINGER.nameInText} to learn how powers evolve.</p>`;
     }
     return `<h3>Recipes</h3><ul class="recipes">${joinHtml(keysOf(EVOLUTIONS), recipeHtml)}</ul>`;
 }

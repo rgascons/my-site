@@ -20,7 +20,7 @@ export function updateHero(deltaSeconds) {
     hero.velocityY = (hero.y - (hero.previousY ?? hero.y)) / deltaSeconds;
     rechargeDodges(deltaSeconds);
     moveDodgingHero(deltaSeconds);
-    keepOnGround(hero, HERO_RADIUS);
+    keepOnGround(hero, HERO_RADIUS, hero.dashSeconds > 0);
     hero.previousX = hero.x;
     hero.previousY = hero.y;
     state.progress = progressAt();

@@ -6,14 +6,22 @@ import { emitRing, shakeScreen } from "../game/effects.js";
 import { addToTally, state } from "../game/state.js";
 import { TUNING } from "../tuning.js";
 import { cellAt, CELL_SIZE, isCellOpen } from "../world/grid.js";
+import { burstOut, tunnelToBurst } from "./digger.js";
+import { landWithPowder } from "./powder.js";
 function leapTypeOf(enemy) {
+    if (enemy.kind === 'digger') {
+        return enemy.isBuried ? LEAP_TYPES.digger : null;
+    }
     if (enemy.elite && enemy.modifiers.includes('blinking')) {
         return null; // these teleport instead
     }
     if (enemy.elite === 'yellow') {
         return LEAP_TYPES.elite;
     }
-    return enemy.kind === 'runner' || enemy.kind === 'brute' ? LEAP_TYPES[enemy.kind] : null;
+    if (enemy.kind === 'runner' || enemy.kind === 'brute' || enemy.kind === 'powderCarrier') {
+        return LEAP_TYPES[enemy.kind];
+    }
+    return null;
 }
 /** Ordinary monsters take turns, so that the screen stays readable. Yellow elites do not wait. */
 function isItsTurn(enemy) {
@@ -82,9 +90,15 @@ function aimLeap(enemy, leap, windUpSeconds) {
 }
 /** Carries on with a leap: the wind-up, the flight, and the landing. */
 export function updateLeap(enemy, leap, deltaSeconds) {
+    if (leap.phase === 'windUp' && enemy.isBuried) {
+        tunnelToBurst(enemy, leap, deltaSeconds);
+    }
     leap.secondsLeft -= deltaSeconds;
     if (leap.phase === 'windUp') {
         if (leap.secondsLeft <= 0) {
+            if (enemy.isBuried) {
+                burstOut(enemy);
+            }
             leap.phase = 'air';
             leap.secondsLeft = leap.type.airSeconds;
             leap.velocityX = (leap.x - enemy.x) / leap.type.airSeconds;
@@ -99,6 +113,10 @@ export function updateLeap(enemy, leap, deltaSeconds) {
     }
 }
 function land(enemy, leap) {
+    if (enemy.kind === 'powderCarrier') {
+        landWithPowder(enemy);
+        return;
+    }
     const { type } = leap;
     const { hero } = state;
     const isOnHero = hypot(hero.x - enemy.x, hero.y - enemy.y) < type.landingRadius + 8;

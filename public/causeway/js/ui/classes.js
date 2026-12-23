@@ -79,7 +79,3 @@ export function openClassChoice(begin) {
     beginWithClass = begin;
     refreshClassChoice();
 }
-/** Begins a new run with a class of the player's choice. */
-export function openNewRun() {
-    openClassChoice(startRun);
-}
