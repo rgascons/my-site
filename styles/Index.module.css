@@ -147,9 +147,60 @@
   }
 }
 
-.gameFrame {
+.embedPage {
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.embedFrame {
   flex: 1;
+  min-height: 0;
   width: 100%;
   border: none;
-  margin-top: 1rem;
+}
+
+.header[data-compact="true"] {
+  align-items: center;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #eaeaea;
+}
+
+.header[data-compact="true"] .titleContainer {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.header[data-compact="true"] .title {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.header[data-compact="true"] .homeLink {
+  margin: 0;
+}
+
+.header[data-compact="true"] .icons {
+  flex-direction: row;
+  align-items: center;
+}
+
+.header[data-compact="true"] .icons a {
+  display: flex;
+}
+
+@media (max-width: 400px) {
+  .header[data-compact="true"] {
+    padding: 0.75rem 0.5rem;
+  }
+
+  .header[data-compact="true"] .titleContainer {
+    gap: 0.5rem;
+  }
+
+  .header[data-compact="true"] .title {
+    font-size: 1rem;
+  }
 }

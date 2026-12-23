@@ -7,17 +7,18 @@ export type Language = 'en' | 'ca';
 interface HeaderProps {
   handleLanguageChange?: (lang: Language) => void;
   language?: Language;
-  showHomeLink?: boolean;
+  /** Single-row header with a home link, for pages that embed an app. */
+  compact?: boolean;
 }
 
-export const Header = ({ handleLanguageChange, language, showHomeLink }: HeaderProps) => {
+export const Header = ({ handleLanguageChange, language, compact }: HeaderProps) => {
   return (
-    <header className={styles.header}>
+    <header className={styles.header} data-compact={compact}>
       <div className={styles.titleContainer}>
         <h1 className={styles.title}>
           Ricard Gascons
         </h1>
-        {showHomeLink && (
+        {compact && (
           <Link href="/">
             <a className={styles.homeLink}>
               ← Home
@@ -26,22 +27,24 @@ export const Header = ({ handleLanguageChange, language, showHomeLink }: HeaderP
         )}
       </div>      
       <nav className={styles.icons}>
-        <div className={styles.languageIcons}>
+        {handleLanguageChange && (
+          <div className={styles.languageIcons}>
             <button
-              onClick={() => handleLanguageChange?.('en')}
+              onClick={() => handleLanguageChange('en')}
               className={styles.icon}
               data-active={language === 'en'}
             >
               en
             </button>
             <button
-              onClick={() => handleLanguageChange?.('ca')}
+              onClick={() => handleLanguageChange('ca')}
               className={styles.icon}
               data-active={language === 'ca'}
             >
               ca
             </button>
-        </div>
+          </div>
+        )}
         <a href='mailto:gascons1995@gmail.com' target='_blank' rel='noreferrer'>
           <Image src='/svgs/email.svg' height={20} width={20}/>
         </a>
