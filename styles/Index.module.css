@@ -86,87 +86,121 @@
   font-family: Inconsolata;
 }
 
-.grid {
-  display: flex;
-  align-items: stretch;
-  flex-wrap: wrap;
-  gap: 1rem;
-  max-width: 800px;
-}
-
-.cardWrapper {
-  flex: 1 1 300px;
-  min-width: 250px;
-  max-width: 300px;
-  position: relative;
-}
-
-.card {
-  display: block;
-  height: 100%;
+.projects {
+  list-style: none;
   margin: 0;
-  padding: 1.5rem;
-  text-align: left;
-  color: inherit;
-  text-decoration: none;
-  border: 1px solid #eaeaea;
-  border-radius: 10px;
-  transition: color 0.15s ease, border-color 0.15s ease;
+  padding: 0;
   font-family: Inconsolata;
 }
 
-.playButton {
-  position: absolute;
-  top: 1rem;
-  right: 1rem;
-  padding: 0.5rem 1rem;
-  border: 1px solid #eaeaea;
+.project {
+  display: grid;
+  grid-template-columns: 11rem 1fr 4rem;
+  gap: 0.25rem 1.5rem;
+  align-items: baseline;
+  padding: 1rem 0;
+  border-top: 1px solid #eaeaea;
+}
+
+.projectName {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.projectName a {
+  transition: color 0.15s ease;
+}
+
+.projectName a:hover,
+.projectName a:focus {
+  color: #355b86;
+}
+
+.projectDescription {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.demoLink {
+  padding: 0.35rem 0;
+  border: 1px solid #ccc;
   border-radius: 5px;
-  text-decoration: none;
-  color: inherit;
-  font-family: Inconsolata;
   font-size: 0.9rem;
-  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+  text-align: center;
+  transition: color 0.15s ease, border-color 0.15s ease;
 }
 
-.playButton:hover {
-  color: #0070f3;
-  border-color: #0070f3;
-  background-color: rgba(0, 112, 243, 0.05);
-}
-
-.card:hover,
-.card:focus,
-.card:active {
+.demoLink:hover,
+.demoLink:focus {
   color: #355b86;
   border-color: #355b86;
 }
 
-.card h2 {
-  margin: 0 0 1rem 0;
-  font-size: 1.5rem;
-}
-
-.cardWrapper:has(.playButton) .card h2 {
-  padding-right: 5rem;
-}
-
-.card p {
-  margin: 0;
-  font-size: 1.25rem;
-  line-height: 1.5;
-}
-
 @media (max-width: 600px) {
-  .grid {
-    width: 100%;
-    flex-direction: column;
+  .project {
+    grid-template-columns: 1fr 4rem;
+  }
+
+  .projectDescription {
+    grid-row: 2;
+    grid-column: 1 / -1;
   }
 }
 
-.gameFrame {
+.embedPage {
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.embedFrame {
   flex: 1;
+  min-height: 0;
   width: 100%;
   border: none;
-  margin-top: 1rem;
+}
+
+.header[data-compact="true"] {
+  align-items: center;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #eaeaea;
+}
+
+.header[data-compact="true"] .titleContainer {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.header[data-compact="true"] .title {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.header[data-compact="true"] .homeLink {
+  margin: 0;
+}
+
+.header[data-compact="true"] .icons {
+  flex-direction: row;
+  align-items: center;
+}
+
+.header[data-compact="true"] .icons a {
+  display: flex;
+}
+
+@media (max-width: 400px) {
+  .header[data-compact="true"] {
+    padding: 0.75rem 0.5rem;
+  }
+
+  .header[data-compact="true"] .titleContainer {
+    gap: 0.5rem;
+  }
+
+  .header[data-compact="true"] .title {
+    font-size: 1rem;
+  }
 }
