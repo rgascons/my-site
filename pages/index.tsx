@@ -15,6 +15,11 @@ interface Project {
 
 const projects: Project[] = [
   {
+    name: 'Rauxa',
+    description: 'Generates Catalan grammar tasks for testing and training LLMs. Written in Python.',
+    repo: 'https://github.com/rgascons/rauxa',
+  },
+  {
     name: 'Galore',
     description: 'Horde survival game with some roguelite elements. Based on Phaser, with a thin React layer on top.',
     repo: 'https://github.com/rgascons/galore',
@@ -30,11 +35,6 @@ const projects: Project[] = [
     name: 'Symphony',
     description: 'Simple music player app written in React, Tailwind, and tRPC.',
     repo: 'https://github.com/rgascons/symphony',
-  },
-  {
-    name: 'MiniBlockchain',
-    description: 'Blockchain written in .NET Core that can mine/send/receive currency.',
-    repo: 'https://github.com/rgascons/MiniBlockchain',
   },
   {
     name: 'Cmm',
